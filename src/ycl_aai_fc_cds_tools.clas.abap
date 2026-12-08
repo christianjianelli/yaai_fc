@@ -285,7 +285,7 @@ CLASS ycl_aai_fc_cds_tools IMPLEMENTATION.
       INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
-      r_response = |No CDS view found.|.
+      r_response = |No CDS views found in package { l_package }.|.
       RETURN.
     ENDIF.
 
@@ -329,7 +329,7 @@ CLASS ycl_aai_fc_cds_tools IMPLEMENTATION.
     ENDLOOP.
 
     IF r_response IS INITIAL.
-      r_response = |No CDS view found.|.
+      r_response = |No CDS views found.|.
     ENDIF.
 
   ENDMETHOD.

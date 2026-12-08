@@ -7,8 +7,9 @@ CLASS ycl_aai_fc_transport_tools DEFINITION
 
     INTERFACES if_oo_adt_classrun.
 
-    CONSTANTS: mc_workbench   TYPE string VALUE 'W',
-               mc_customizing TYPE string VALUE 'C'.
+    CONSTANTS: mc_workbench           TYPE c LENGTH 1 VALUE 'K',
+               mc_customizing         TYPE c LENGTH 1 VALUE 'W',
+               mc_transport_of_copies TYPE c LENGTH 1 VALUE 'T'.
 
     METHODS create
       IMPORTING
@@ -94,24 +95,31 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
 
     CLEAR r_response.
 
-    DATA(l_request_category) = to_upper( i_request_category ).
+    DATA(l_transport_request_category) = to_upper( i_request_category ).
 
     DATA(lo_cts_api) = NEW ycl_aai_fc_cts_api( ).
 
-    CASE l_request_category.
+    CASE l_transport_request_category.
 
-      WHEN mc_workbench.
+      WHEN me->mc_workbench.
 
         l_transport_request = lo_cts_api->create(
           EXPORTING
             i_description = i_description
         ).
 
-      WHEN mc_customizing.
+      WHEN me->mc_customizing.
 
         l_transport_request = lo_cts_api->create(
                                 i_description = i_description
-                                i_request_category = 'W'
+                                i_request_category = me->mc_customizing
+                              ).
+
+      WHEN mc_transport_of_copies.
+
+        l_transport_request = lo_cts_api->create(
+                                i_description = i_description
+                                i_request_category = me->mc_transport_of_copies
                               ).
 
       WHEN OTHERS.
@@ -121,6 +129,8 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
             i_description = i_description
         ).
 
+        l_transport_request_category = me->mc_workbench.
+
     ENDCASE.
 
     IF l_transport_request IS INITIAL.
@@ -128,7 +138,7 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    r_response = |Transport request { l_transport_request } created successfully|.
+    r_response = |Transport request { l_transport_request } category { l_transport_request_category } created successfully.|.
 
   ENDMETHOD.
 
@@ -175,6 +185,8 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
 
   METHOD read.
 
+    DATA l_transport_request_category TYPE string.
+
     DATA(l_transport_request) = i_transport_request.
 
     l_transport_request = condense( to_upper( l_transport_request ) ).
@@ -205,7 +217,24 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
       l_user = |{ l_user } (the current username you are logged in as)|.
     ENDIF.
 
+    CASE ls_header-trfunction.
+
+      WHEN me->mc_workbench.
+
+        l_transport_request_category = 'Workbench' ##NO_TEXT.
+
+      WHEN me->mc_customizing.
+
+        l_transport_request_category = 'Customizing' ##NO_TEXT.
+
+      WHEN me->mc_transport_of_copies.
+
+        l_transport_request_category = 'Transport of Copies' ##NO_TEXT.
+
+    ENDCASE.
+
     r_response = |Transport request: { l_transport_request }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Category: { ls_header-trfunction } ({ l_transport_request_category })|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Description: { ls_header-as4text }|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Status: { l_status }|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Owner (username): { l_user }|.
