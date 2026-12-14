@@ -125,6 +125,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_domain_name
+        AND delflag = @space
       INTO @DATA(l_exists).
 
     IF sy-subrc = 0.
@@ -320,6 +321,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_domain_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_DOMA_GET'
@@ -353,6 +355,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
 
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Type: { ls_domain-datatype }|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Length: { ls_domain-leng ALPHA = OUT }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Case Sensitive: { COND string( WHEN ls_domain-lowercase = abap_true THEN 'Yes' ELSE 'No' ) }|.
 
     IF ls_domain-datatype = 'DEC' OR ls_domain-datatype = 'QUAN' OR ls_domain-datatype = 'CURR'.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Decimals: { ls_domain-decimals ALPHA = OUT }|.
@@ -420,6 +423,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_domain_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_DOMA_GET'
@@ -600,6 +604,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_domain_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_OBJECT_DELETE'
@@ -701,6 +706,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND devclass = @l_package
+        AND delflag = @space
       INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
@@ -853,6 +859,7 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_domain_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     IF sy-subrc <> 0.

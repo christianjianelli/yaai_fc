@@ -109,6 +109,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_name
+        AND delflag = @space
       INTO @DATA(l_exists).
 
     IF sy-subrc = 0.
@@ -381,7 +382,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
     ENDIF.
 
     READ TABLE lt_dd02l INTO DATA(ls_dd01l)
-      WITH KEY as4vers = 'A'.
+      WITH KEY as4local = 'A'.
 
     IF sy-subrc = 0.
       l_state = 'A'.
@@ -394,6 +395,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_TABL_GET'
@@ -474,7 +476,8 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND devclass = @l_package
-      INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
+        AND delflag = @space
+      INTO TABLE @DATA(lt_tadir).                       "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
       r_response = |No table found.|.
@@ -563,6 +566,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_TABL_GET'
@@ -771,12 +775,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
     l_table_name = condense( to_upper( l_table_name ) ).
 
-    SELECT tabname, as4local
-      FROM dd02l
-      INTO TABLE @DATA(lt_dd01l)
-      WHERE tabname = @l_table_name.
-
-    IF sy-subrc <> 0.
+    IF me->exists( l_table_name ) = abap_false.
       r_response = |Table { l_table_name } not found.|.
       RETURN.
     ENDIF.
@@ -800,6 +799,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_OBJECT_DELETE'
@@ -830,19 +830,24 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       ENDLOOP.
 
       RETURN.
+
     ENDIF.
 
-    lo_cts_api->insert_object(
-      EXPORTING
-        i_s_object = VALUE #( trkorr = l_transport_request
-                              object = mc_object
-                              obj_name = l_table_name )
-        i_object_class = 'DICT'
-        i_package = ls_tadir-devclass
-        i_language = sy-langu
-      IMPORTING
-        e_inserted = DATA(l_inserted)
-    ).
+    IF ls_tadir IS NOT INITIAL.
+
+      lo_cts_api->insert_object(
+        EXPORTING
+          i_s_object = VALUE #( trkorr = l_transport_request
+                                object = mc_object
+                                obj_name = l_table_name )
+          i_object_class = 'DICT'
+          i_package = ls_tadir-devclass
+          i_language = sy-langu
+        IMPORTING
+          e_inserted = DATA(l_inserted)
+      ).
+
+    ENDIF.
 
     IF l_inserted = abap_false.
       r_response = |{ r_response }Table { l_table_name } deleted but it was not possible to add it to the transport request { l_transport_request }.|.
@@ -865,6 +870,11 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
     DATA(l_table_name) = i_table_name.
 
     l_table_name = condense( to_upper( l_table_name ) ).
+
+    IF me->exists( l_table_name ) = abap_false.
+      r_response = |Table { l_table_name } not found.|.
+      RETURN.
+    ENDIF.
 
     CALL FUNCTION 'DDIF_TABL_ACTIVATE'
       EXPORTING
@@ -890,7 +900,8 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
     SELECT SINGLE @abap_true
       FROM dd02l
       INTO @r_exists
-      WHERE tabname = @i_table_name.
+      WHERE tabname = @i_table_name
+        AND tabclass = @mc_tabclass.
 
   ENDMETHOD.
 

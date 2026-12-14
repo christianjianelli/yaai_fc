@@ -142,47 +142,6 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_true.
-    DATA(l_search) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-          EXPORTING
-            i_description = 'Test customizing request tool'
-            i_request_category = 'C'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-*                       i_username            =
-                       i_modifiable          = abap_true
-                       i_released            = abap_false
-                       i_workbench           = abap_true
-                       i_customizing         = abap_false
-                       i_transport_of_copies = abap_false
-*                       i_description         =
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read( 'NPLK900110' ).
-
-    ENDCASE.
-
-    out->write( l_response ).
-
-  ENDMETHOD.
-
-
   METHOD read.
 
     DATA l_transport_request_category TYPE string.
@@ -381,8 +340,8 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
     DATA(l_object_name) = i_object_name.
     DATA(l_object_type) = i_object_type.
 
-    l_object_name = to_lower( condense( l_object_name ) ).
-    l_object_type = to_lower( condense( l_object_type ) ).
+    l_object_name = to_upper( condense( l_object_name ) ).
+    l_object_type = to_upper( condense( l_object_type ) ).
 
     NEW ycl_aai_fc_cts_api( )->get_current_transport_request(
       EXPORTING
@@ -392,7 +351,60 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
         e_transport_request = DATA(l_transport_request)
     ).
 
-    r_response = l_transport_request.
+    IF l_transport_request IS INITIAL.
+      r_response = |No modifiable transport request found for { l_object_type } { l_object_name }.|.
+    ELSE.
+      r_response = l_transport_request.
+    ENDIF.
 
   ENDMETHOD.
+
+  METHOD if_oo_adt_classrun~main.
+
+    DATA l_response TYPE string.
+
+    DATA(l_create) = abap_false.
+    DATA(l_read) = abap_false.
+    DATA(l_search) = abap_false.
+    DATA(l_get_current_tr) = abap_true.
+
+    CASE abap_true.
+
+      WHEN l_create.
+
+        l_response = me->create(
+          EXPORTING
+            i_description = 'Test customizing request tool'
+            i_request_category = 'C'
+        ).
+
+      WHEN l_search.
+
+        l_response = me->search(
+*                       i_username            =
+                       i_modifiable          = abap_true
+                       i_released            = abap_false
+                       i_workbench           = abap_true
+                       i_customizing         = abap_false
+                       i_transport_of_copies = abap_false
+*                       i_description         =
+                     ).
+
+      WHEN l_read.
+
+        l_response = me->read( 'NPLK900110' ).
+
+      WHEN l_get_current_tr.
+
+        l_response = me->get_current_transport_request(
+                       i_object_type = 'DOMA'
+                       i_object_name = 'YDO_AAI_MODEL_PARAM'
+                     ).
+
+    ENDCASE.
+
+    out->write( l_response ).
+
+  ENDMETHOD.
+
 ENDCLASS.

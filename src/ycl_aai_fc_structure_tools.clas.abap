@@ -90,6 +90,11 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
     l_structure_name = condense( to_upper( l_structure_name ) ).
 
+    IF me->exists( l_structure_name ) = abap_false.
+      r_response = |Structure { l_structure_name } not found.|.
+      RETURN.
+    ENDIF.
+
     CALL FUNCTION 'DDIF_TABL_ACTIVATE'
       EXPORTING
         name        = l_structure_name
@@ -132,7 +137,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_structure_name
-        AND delflag <> @abap_true
+        AND delflag = @space
       INTO @DATA(l_exists).
 
     IF sy-subrc = 0.
@@ -319,12 +324,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
     l_structure_name = condense( to_upper( l_structure_name ) ).
 
-    SELECT tabname, as4local
-      FROM dd02l
-      INTO TABLE @DATA(lt_dd01l)
-      WHERE tabname = @l_structure_name.
-
-    IF sy-subrc <> 0.
+    IF me->exists( l_structure_name ) = abap_false.
       r_response = |Structure { l_structure_name } not found.|.
       RETURN.
     ENDIF.
@@ -348,6 +348,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_structure_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_OBJECT_DELETE'
@@ -378,19 +379,24 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       ENDLOOP.
 
       RETURN.
+
     ENDIF.
 
-    lo_cts_api->insert_object(
-      EXPORTING
-        i_s_object = VALUE #( trkorr = l_transport_request
-                              object = mc_object
-                              obj_name = l_structure_name )
-        i_object_class = 'DICT'
-        i_package = ls_tadir-devclass
-        i_language = sy-langu
-      IMPORTING
-        e_inserted = DATA(l_inserted)
-    ).
+    IF ls_tadir IS NOT INITIAL.
+
+      lo_cts_api->insert_object(
+        EXPORTING
+          i_s_object = VALUE #( trkorr = l_transport_request
+                                object = mc_object
+                                obj_name = l_structure_name )
+          i_object_class = 'DICT'
+          i_package = ls_tadir-devclass
+          i_language = sy-langu
+        IMPORTING
+          e_inserted = DATA(l_inserted)
+      ).
+
+    ENDIF.
 
     IF l_inserted = abap_false.
       r_response = |{ r_response }Structure { l_structure_name } deleted but it was not possible to add it to the transport request { l_transport_request }.|.
@@ -410,7 +416,8 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
     SELECT SINGLE @abap_true
       FROM dd02l
       INTO @r_exists
-      WHERE tabname = @i_structure_name.
+      WHERE tabname = @i_structure_name
+        AND tabclass = @mc_tabclass.
 
   ENDMETHOD.
 
@@ -556,6 +563,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
     SELECT tabname, as4local, as4vers
       FROM dd02l
       WHERE tabname = @l_structure_name
+      AND tabclass = @mc_tabclass
       ORDER BY PRIMARY KEY
       INTO TABLE @DATA(lt_dd02l).
 
@@ -565,7 +573,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
     ENDIF.
 
     READ TABLE lt_dd02l INTO DATA(ls_dd01l)
-      WITH KEY as4vers = 'A'.
+      WITH KEY as4local = 'A'.
 
     IF sy-subrc = 0.
       l_state = 'A'.
@@ -578,6 +586,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_structure_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_TABL_GET'
@@ -655,7 +664,8 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND devclass = @l_package
-      INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
+        AND delflag = @space
+      INTO TABLE @DATA(lt_tadir).                       "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
       r_response = |No structure found.|.
@@ -676,15 +686,29 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
       ENDIF.
 
+      SELECT SINGLE @abap_true
+        FROM dd02l
+        WHERE tabname  = @<ls_tadir>-obj_name
+          AND tabclass = @mc_tabclass
+        INTO @DATA(l_is_structure).
+
+      IF sy-subrc <> 0.
+        CONTINUE.
+      ENDIF.
+
       SELECT SINGLE tabname, ddlanguage, ddtext
         FROM dd02v
         WHERE tabname = @<ls_tadir>-obj_name
           AND ddlanguage = @<ls_tadir>-masterlang
-        INTO @DATA(ls_dd01v).
+        INTO @DATA(ls_dd02v).
+
+      IF sy-subrc <> 0.
+        CLEAR ls_dd02v.
+      ENDIF.
 
       IF i_short_description IS NOT INITIAL.
 
-        IF NOT ls_dd01v-ddtext CP l_short_description.
+        IF NOT ls_dd02v-ddtext CP l_short_description.
           CONTINUE.
         ENDIF.
 
@@ -695,7 +719,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       ENDIF.
 
       r_response = |{ r_response }Structure: { <ls_tadir>-obj_name }{ cl_abap_char_utilities=>newline }|.
-      r_response = |{ r_response }Description: { ls_dd01v-ddtext }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }Description: { ls_dd02v-ddtext }{ cl_abap_char_utilities=>newline }|.
 
     ENDLOOP.
 
@@ -738,7 +762,13 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_structure_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
+
+    IF sy-subrc <> 0.
+      r_response = |Structure { l_structure_name } not found.|.
+      RETURN.
+    ENDIF.
 
     CALL FUNCTION 'DDIF_TABL_GET'
       EXPORTING

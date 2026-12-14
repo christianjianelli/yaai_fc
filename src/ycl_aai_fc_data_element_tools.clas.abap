@@ -132,6 +132,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_data_element
+        AND delflag = @space
       INTO @DATA(l_exists).
 
     IF sy-subrc = 0.
@@ -327,6 +328,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_data_element
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_DTEL_GET'
@@ -390,6 +392,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND devclass = @l_package
+        AND delflag = @space
       INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
@@ -493,6 +496,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_data_element
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     IF i_data_type IS NOT INITIAL.
@@ -670,6 +674,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_data_element
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_OBJECT_DELETE'
@@ -818,6 +823,7 @@ CLASS ycl_aai_fc_data_element_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_data_element
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     IF sy-subrc <> 0.
