@@ -36,7 +36,7 @@ CLASS ycl_aai_fc_table_tools DEFINITION
                 i_data_class        TYPE yde_aai_fc_data_class OPTIONAL
                 i_size_category     TYPE yde_aai_fc_size_category OPTIONAL
                 i_transport_request TYPE yde_aai_fc_transport_request
-                i_t_components      TYPE ytt_aai_fc_table_fields OPTIONAL
+                i_t_components      TYPE ytt_aai_fc_table_fields_upd OPTIONAL
       RETURNING VALUE(r_response)   TYPE string.
 
     METHODS delete
@@ -439,6 +439,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Field: { <ls_table_field>-fieldname }|.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Description: { <ls_table_field>-ddtext }|.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Key field: { COND string( WHEN <ls_table_field>-keyflag IS NOT INITIAL THEN 'Yes' ELSE 'No' ) }|.
 
       IF <ls_table_field>-rollname IS NOT INITIAL.
         r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Data Element: { <ls_table_field>-rollname }|.
@@ -534,7 +535,11 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
   METHOD update.
 
-    DATA lt_table_fields TYPE STANDARD TABLE OF dd03p.
+    DATA: lt_table_fields TYPE STANDARD TABLE OF dd03p,
+          lt_dd05m        TYPE STANDARD TABLE OF dd05m,
+          lt_dd08v        TYPE STANDARD TABLE OF dd08v,
+          lt_dd35v        TYPE STANDARD TABLE OF dd35v,
+          lt_dd36m        TYPE STANDARD TABLE OF dd36m.
 
     DATA: ls_table         TYPE dd02v,
           ls_tech_settings TYPE dd09v.
@@ -579,6 +584,10 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
         dd09l_wa      = ls_tech_settings
       TABLES
         dd03p_tab     = lt_table_fields
+        dd05m_tab     = lt_dd05m
+        dd08v_tab     = lt_dd08v
+        dd35v_tab     = lt_dd35v
+        dd36m_tab     = lt_dd36m
       EXCEPTIONS
         illegal_input = 1
         OTHERS        = 2.
@@ -641,7 +650,34 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
     ENDIF.
 
-    IF i_t_components IS NOT INITIAL.
+    DATA(lt_components) = i_t_components.
+
+    LOOP AT lt_components ASSIGNING FIELD-SYMBOL(<ls_component>).
+      <ls_component>-field_name = to_upper( condense( <ls_component>-field_name ) ).
+    ENDLOOP.
+
+    IF lt_components IS NOT INITIAL.
+
+      LOOP AT lt_table_fields ASSIGNING FIELD-SYMBOL(<ls_table_field>).
+
+        READ TABLE lt_components ASSIGNING <ls_component>
+          WITH KEY field_name = <ls_table_field>-fieldname.
+
+        IF sy-subrc <> 0.
+
+          r_response = |The field { <ls_table_field>-fieldname } is missing. If you want to delete it send it with the deletion flag set.|.
+
+          RETURN.
+
+        ENDIF.
+
+      ENDLOOP.
+
+    ENDIF.
+
+    DELETE lt_components WHERE deletion_flag IS NOT INITIAL.
+
+    IF lt_components IS NOT INITIAL.
 
       FREE lt_table_fields.
 
@@ -649,11 +685,11 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
     ENDIF.
 
-    LOOP AT i_t_components ASSIGNING FIELD-SYMBOL(<ls_component>).
+    LOOP AT lt_components ASSIGNING <ls_component>.
 
       DATA(l_position) = sy-tabix.
 
-      APPEND INITIAL LINE TO lt_table_fields ASSIGNING FIELD-SYMBOL(<ls_table_field>).
+      APPEND INITIAL LINE TO lt_table_fields ASSIGNING <ls_table_field>.
 
       <ls_table_field>-tabname = l_table_name.
       <ls_table_field>-fieldname = <ls_component>-field_name.
@@ -693,6 +729,24 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
     ENDLOOP.
 
+    LOOP AT lt_dd08v INTO DATA(ls_dd08v).
+      ls_dd08v-fieldname = to_upper( condense( ls_dd08v-fieldname ) ).
+      READ TABLE lt_table_fields WITH KEY fieldname = ls_dd08v-fieldname TRANSPORTING NO FIELDS.
+      IF sy-subrc <> 0.
+        DELETE lt_dd05m WHERE fieldname = ls_dd08v-fieldname.
+        DELETE lt_dd08v WHERE fieldname = ls_dd08v-fieldname.
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT lt_dd35v INTO DATA(ls_dd35v).
+      ls_dd35v-fieldname = to_upper( condense( ls_dd35v-fieldname ) ).
+      READ TABLE lt_table_fields WITH KEY fieldname = ls_dd35v-fieldname TRANSPORTING NO FIELDS.
+      IF sy-subrc <> 0.
+        DELETE lt_dd36m WHERE fieldname = ls_dd35v-fieldname.
+        DELETE lt_dd35v WHERE fieldname = ls_dd35v-fieldname.
+      ENDIF.
+    ENDLOOP.
+
     CALL FUNCTION 'DDIF_TABL_PUT'
       EXPORTING
         name              = ls_table-tabname
@@ -700,6 +754,10 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
         dd09l_wa          = ls_tech_settings
       TABLES
         dd03p_tab         = lt_table_fields
+        dd05m_tab         = lt_dd05m
+        dd08v_tab         = lt_dd08v
+        dd35v_tab         = lt_dd35v
+        dd36m_tab         = lt_dd36m
       EXCEPTIONS
         tabl_not_found    = 1
         name_inconsistent = 2
