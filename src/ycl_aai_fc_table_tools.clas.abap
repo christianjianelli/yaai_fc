@@ -7,6 +7,8 @@ CLASS ycl_aai_fc_table_tools DEFINITION
 
     INTERFACES if_oo_adt_classrun.
 
+    TYPES ty_dd03p_tt TYPE STANDARD TABLE OF dd03p WITH DEFAULT KEY.
+
     CONSTANTS: mc_pgmid    TYPE e071-pgmid  VALUE 'R3TR',
                mc_object   TYPE e071-object VALUE 'TABL',
                mc_tabclass TYPE tabclass    VALUE 'TRANSP'.
@@ -77,8 +79,18 @@ CLASS ycl_aai_fc_table_tools DEFINITION
                 i_table_name      TYPE yde_aai_fc_database_table
       RETURNING VALUE(r_response) TYPE string.
 
+    METHODS is_supported
+      IMPORTING
+        i_table_name     TYPE yde_aai_fc_database_table
+        i_t_table_fields TYPE ty_dd03p_tt
+      EXPORTING
+        e_is_supported   TYPE abap_bool
+        e_response       TYPE string.
+
   PROTECTED SECTION.
+
   PRIVATE SECTION.
+
 ENDCLASS.
 
 
@@ -101,6 +113,11 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
     IF l_table_name IS INITIAL.
       r_response = |The table name is mandatory.|.
+      RETURN.
+    ENDIF.
+
+    IF strlen( l_table_name ) > 16.
+      r_response = |The table name { l_table_name } is too long. Database table names can have at most 16 characters.|.
       RETURN.
     ENDIF.
 
@@ -213,10 +230,14 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       APPEND INITIAL LINE TO lt_table_fields ASSIGNING FIELD-SYMBOL(<ls_table_field>).
 
       <ls_table_field>-tabname = l_table_name.
-      <ls_table_field>-fieldname = <ls_component>-field_name.
+      <ls_table_field>-fieldname = condense( to_upper( <ls_component>-field_name ) ).
 
       IF <ls_component>-key_flag IS NOT INITIAL.
         <ls_table_field>-keyflag = abap_true.
+      ENDIF.
+
+      IF <ls_component>-not_null IS NOT INITIAL.
+        <ls_table_field>-notnull = abap_true.
       ENDIF.
 
       <ls_table_field>-position = l_position.
@@ -236,6 +257,9 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
         IF l_error IS INITIAL.
           <ls_table_field>-datatype = l_data_type.
+        ELSE.
+          r_response = l_error.
+          RETURN.
         ENDIF.
 
       ENDIF.
@@ -243,8 +267,8 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       <ls_table_field>-leng = <ls_component>-length.
       <ls_table_field>-decimals = <ls_component>-decimals.
 
-      IF <ls_component>-ref_field IS NOT INITIAL.
-        <ls_table_field>-reftable = l_table_name.
+      IF <ls_component>-ref_table IS NOT INITIAL AND <ls_component>-ref_field IS NOT INITIAL.
+        <ls_table_field>-reftable = condense( to_upper( <ls_component>-ref_table ) ).
         <ls_table_field>-reffield = condense( to_upper( <ls_component>-ref_field ) ).
       ENDIF.
 
@@ -440,6 +464,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Field: { <ls_table_field>-fieldname }|.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Description: { <ls_table_field>-ddtext }|.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Key field: { COND string( WHEN <ls_table_field>-keyflag IS NOT INITIAL THEN 'Yes' ELSE 'No' ) }|.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Not null: { COND string( WHEN <ls_table_field>-notnull IS NOT INITIAL THEN 'Yes' ELSE 'No' ) }|.
 
       IF <ls_table_field>-rollname IS NOT INITIAL.
         r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - Data Element: { <ls_table_field>-rollname }|.
@@ -506,13 +531,10 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
           AND ddlanguage = @<ls_tadir>-masterlang
         INTO @DATA(ls_dd01v).
 
-      IF sy-subrc <> 0.
-        CONTINUE.
-      ENDIF.
-
       IF i_short_description IS NOT INITIAL.
 
         IF NOT ls_dd01v-ddtext CP l_short_description.
+          CLEAR ls_dd01v.
           CONTINUE.
         ENDIF.
 
@@ -524,6 +546,8 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
       r_response = |{ r_response }Table: { <ls_tadir>-obj_name }{ cl_abap_char_utilities=>newline }|.
       r_response = |{ r_response }Description: { ls_dd01v-ddtext }{ cl_abap_char_utilities=>newline }|.
+
+      CLEAR ls_dd01v.
 
     ENDLOOP.
 
@@ -597,6 +621,19 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    me->is_supported(
+      EXPORTING
+        i_table_name     = l_table_name
+        i_t_table_fields = lt_table_fields
+      IMPORTING
+        e_is_supported   = DATA(l_is_supported)
+        e_response       = r_response
+    ).
+
+    IF l_is_supported = abap_false.
+      RETURN.
+    ENDIF.
+
     DATA(l_transport_request) = i_transport_request.
 
     l_transport_request = condense( to_upper( l_transport_request ) ).
@@ -612,6 +649,21 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       ls_table-ddtext = i_short_description.
     ENDIF.
 
+    IF i_delivery_class IS NOT INITIAL.
+
+      IF to_upper( i_delivery_class ) <> 'A' AND
+         to_upper( i_delivery_class ) <> 'C'.
+
+        r_response = |The delivery class { to_upper( i_delivery_class ) } is invalid.|.
+
+        RETURN.
+
+      ENDIF.
+
+      ls_table-contflag = to_upper( i_delivery_class ).
+
+    ENDIF.
+
     " Size Category
     IF i_size_category IS NOT INITIAL.
 
@@ -621,7 +673,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
       IF sy-subrc <> 0.
 
-        r_response = |The size category { i_size_category } is invalid.|.
+        r_response = |The size category { l_size_category } is invalid.|.
 
         RETURN.
 
@@ -640,13 +692,13 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
          l_data_class <> 'APPL1' AND
          l_data_class <> 'APPL2'.
 
-        r_response = |The data class { i_data_class } is invalid.|.
+        r_response = |The data class { l_data_class } is invalid.|.
 
         RETURN.
 
       ENDIF.
 
-      ls_tech_settings-tabart = i_data_class.
+      ls_tech_settings-tabart = l_data_class.
 
     ENDIF.
 
@@ -671,32 +723,37 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
         ENDIF.
 
+        IF <ls_component>-deletion_flag IS NOT INITIAL.
+          <ls_table_field>-fieldname = '#DELETED#'.
+        ENDIF.
+
       ENDLOOP.
 
     ENDIF.
 
+    DELETE lt_table_fields WHERE fieldname = '#DELETED#'.
+
     DELETE lt_components WHERE deletion_flag IS NOT INITIAL.
-
-    IF lt_components IS NOT INITIAL.
-
-      FREE lt_table_fields.
-
-      DATA(lo_aai_fc_ddic_tools) = NEW ycl_aai_fc_ddic_tools_util( ).
-
-    ENDIF.
 
     LOOP AT lt_components ASSIGNING <ls_component>.
 
+      IF sy-tabix = 1.
+        DATA(lo_aai_fc_ddic_tools) = NEW ycl_aai_fc_ddic_tools_util( ).
+      ENDIF.
+
       DATA(l_position) = sy-tabix.
 
-      APPEND INITIAL LINE TO lt_table_fields ASSIGNING <ls_table_field>.
+      READ TABLE lt_table_fields ASSIGNING <ls_table_field>
+        WITH KEY fieldname = <ls_component>-field_name.
 
-      <ls_table_field>-tabname = l_table_name.
-      <ls_table_field>-fieldname = <ls_component>-field_name.
-
-      IF <ls_component>-key_flag IS NOT INITIAL.
-        <ls_table_field>-keyflag = abap_true.
+      IF sy-subrc <> 0.
+        APPEND INITIAL LINE TO lt_table_fields ASSIGNING <ls_table_field>.
+        <ls_table_field>-tabname   = l_table_name.
+        <ls_table_field>-fieldname = <ls_component>-field_name.
       ENDIF.
+
+      <ls_table_field>-keyflag = COND #( WHEN <ls_component>-key_flag IS NOT INITIAL THEN abap_true ELSE abap_false ).
+      <ls_table_field>-notnull = COND #( WHEN <ls_component>-not_null IS NOT INITIAL THEN abap_true ELSE abap_false ).
 
       <ls_table_field>-position = l_position.
       <ls_table_field>-ddlanguage = sy-langu.
@@ -715,6 +772,8 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
 
         IF l_error IS INITIAL.
           <ls_table_field>-datatype = l_data_type.
+        ELSE.
+          EXIT.
         ENDIF.
 
       ENDIF.
@@ -722,12 +781,25 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       <ls_table_field>-leng = <ls_component>-length.
       <ls_table_field>-decimals = <ls_component>-decimals.
 
-      IF <ls_component>-ref_field IS NOT INITIAL.
-        <ls_table_field>-reftable = l_table_name.
+      IF <ls_component>-ref_table IS NOT INITIAL AND <ls_component>-ref_field IS NOT INITIAL.
+        <ls_table_field>-reftable = condense( to_upper( <ls_component>-ref_table ) ).
         <ls_table_field>-reffield = condense( to_upper( <ls_component>-ref_field ) ).
       ENDIF.
 
     ENDLOOP.
+
+    IF l_error IS NOT INITIAL.
+      r_response = l_error.
+      RETURN.
+    ENDIF.
+
+    IF lt_table_fields IS INITIAL.
+
+      r_response = 'The deletion of all table fields is not possible.'.
+
+      RETURN.
+
+    ENDIF.
 
     LOOP AT lt_dd08v INTO DATA(ls_dd08v).
       ls_dd08v-fieldname = to_upper( condense( ls_dd08v-fieldname ) ).
@@ -739,6 +811,9 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
     ENDLOOP.
 
     LOOP AT lt_dd35v INTO DATA(ls_dd35v).
+      IF ls_dd35v-fieldname IS INITIAL.   " table-level search help: keep it
+        CONTINUE.
+      ENDIF.
       ls_dd35v-fieldname = to_upper( condense( ls_dd35v-fieldname ) ).
       READ TABLE lt_table_fields WITH KEY fieldname = ls_dd35v-fieldname TRANSPORTING NO FIELDS.
       IF sy-subrc <> 0.
@@ -771,6 +846,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
       r_response = |An error occurred while updating the table { l_table_name }.|.
 
       RETURN.
+
     ENDIF.
 
     CALL FUNCTION 'DDIF_TABL_ACTIVATE'
@@ -945,7 +1021,7 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
         OTHERS      = 3.
 
     IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the table { l_table_name }.'|.
+      r_response = |An error occurred while activating the table { l_table_name }.|.
       RETURN.
     ENDIF.
 
@@ -1084,6 +1160,24 @@ CLASS ycl_aai_fc_table_tools IMPLEMENTATION.
     ENDCASE.
 
     out->write( l_response ).
+
+  ENDMETHOD.
+
+  METHOD is_supported.
+
+    CLEAR e_response.
+
+    e_is_supported = abap_true.
+
+    LOOP AT i_t_table_fields ASSIGNING FIELD-SYMBOL(<ls_table_field>).
+
+      IF <ls_table_field>-fieldname(1) = '.'. ".INCLUDE
+        e_is_supported = abap_false.
+        e_response = |Table { i_table_name } was not changed. Tables with includes are not supported. Update must be done manually by the ABAP developer.|.
+        EXIT.
+      ENDIF.
+
+    ENDLOOP.
 
   ENDMETHOD.
 
