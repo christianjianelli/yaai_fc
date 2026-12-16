@@ -14,9 +14,13 @@ CLASS ycl_aai_fc_table_type_tools DEFINITION
       IMPORTING
                 i_table_type_name   TYPE yde_aai_fc_table_type
                 i_short_description TYPE as4text
-                i_rowtype           TYPE ttrowtype
+                i_rowtype           TYPE dd40v-rowtype
+                i_access_mode       TYPE dd40v-accessmode DEFAULT 'T'
+                i_keydef            TYPE dd40v-keydef DEFAULT 'D'
+                i_keykind           TYPE dd40v-keykind DEFAULT 'N'
                 i_transport_request TYPE yde_aai_fc_transport_request
                 i_package           TYPE packname
+                i_t_dd42v           TYPE dd42v_tab OPTIONAL
       RETURNING VALUE(r_response)   TYPE string.
 
     METHODS read
@@ -29,7 +33,11 @@ CLASS ycl_aai_fc_table_type_tools DEFINITION
                 i_table_type_name   TYPE yde_aai_fc_table_type
                 i_short_description TYPE as4text OPTIONAL
                 i_rowtype           TYPE ttrowtype OPTIONAL
+                i_access_mode       TYPE dd40v-accessmode OPTIONAL
+                i_keydef            TYPE dd40v-keydef OPTIONAL
+                i_keykind           TYPE dd40v-keykind OPTIONAL
                 i_transport_request TYPE yde_aai_fc_transport_request
+                i_t_dd42v           TYPE dd42v_tab OPTIONAL
       RETURNING VALUE(r_response)   TYPE string.
 
     METHODS delete
@@ -70,6 +78,14 @@ CLASS ycl_aai_fc_table_type_tools DEFINITION
                 i_table_type_name TYPE yde_aai_fc_table_type
       RETURNING VALUE(r_response) TYPE string.
 
+    METHODS is_supported
+      IMPORTING
+        i_table_type_name TYPE yde_aai_fc_table_type
+        i_state           TYPE ddobjstate
+      EXPORTING
+        e_is_supported    TYPE abap_bool
+        e_response        TYPE string.
+
   PROTECTED SECTION.
   PRIVATE SECTION.
 ENDCLASS.
@@ -80,7 +96,7 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
 
   METHOD create.
 
-    DATA lt_fixed_values TYPE STANDARD TABLE OF dd07v.
+    DATA lt_dd42v TYPE dd42v_tab.
 
     DATA ls_table_type TYPE dd40v.
 
@@ -100,6 +116,7 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_type_name
+        AND delflag = @space
       INTO @DATA(l_exists).
 
     IF sy-subrc = 0.
@@ -133,17 +150,26 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
     ls_table_type-ddlanguage = sy-langu.
     ls_table_type-ddtext = i_short_description.
     ls_table_type-rowtype = l_rowtype.
-    ls_table_type-accessmode = 'T'.   " Standard table
-    ls_table_type-keydef = 'D'.       " Standard key
-    ls_table_type-keykind = 'N'.      " Non-unique
+    ls_table_type-accessmode = i_access_mode.
+    ls_table_type-keydef = i_keydef.
+    ls_table_type-keykind = i_keykind.
     ls_table_type-as4user = sy-uname.
     ls_table_type-as4date = sy-datum.
     ls_table_type-as4time = sy-uzeit.
+
+    lt_dd42v = i_t_dd42v.
+
+    LOOP AT lt_dd42v ASSIGNING FIELD-SYMBOL(<ls_dd42v>).
+      <ls_dd42v>-typename = to_upper( condense( <ls_dd42v>-typename ) ).
+      <ls_dd42v>-keyfield = to_upper( condense( <ls_dd42v>-keyfield ) ).
+    ENDLOOP.
 
     CALL FUNCTION 'DDIF_TTYP_PUT'
       EXPORTING
         name              = l_table_type_name
         dd40v_wa          = ls_table_type
+      TABLES
+        dd42v_tab         = lt_dd42v
       EXCEPTIONS
         ttyp_not_found    = 1
         name_inconsistent = 2
@@ -242,6 +268,8 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
 
   METHOD read.
 
+    DATA lt_dd42v TYPE dd42v_tab.
+
     DATA ls_table_type TYPE dd40v.
 
     DATA l_state TYPE ddobjstate.
@@ -272,6 +300,7 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_type_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_TTYP_GET'
@@ -282,6 +311,8 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       IMPORTING
         gotstate      = l_state
         dd40v_wa      = ls_table_type
+      TABLES
+        dd42v_tab     = lt_dd42v
       EXCEPTIONS
         illegal_input = 1
         OTHERS        = 2.
@@ -301,20 +332,34 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       r_response = |{ r_response }Transport Request: { l_current_transport_request }{ cl_abap_char_utilities=>newline }|.
     ENDIF.
 
-    r_response = |{ r_response }Line Type: { ls_table_type-rowtype }{ cl_abap_char_utilities=>newline }|.
+    r_response = |{ r_response }Access Mode: { ls_table_type-accessmode }{ cl_abap_char_utilities=>newline }|.
+    r_response = |{ r_response }Key Def.: { ls_table_type-keydef }{ cl_abap_char_utilities=>newline }|.
+    r_response = |{ r_response }Key Kind: { ls_table_type-keykind }{ cl_abap_char_utilities=>newline }|.
 
+    r_response = |{ r_response }Line Type: { ls_table_type-rowtype }{ cl_abap_char_utilities=>newline }|.
 
     CASE ls_table_type-datatype.
 
       WHEN 'STRU'.
 
-        r_response = |{ r_response }Type: DDIC Structure{ cl_abap_char_utilities=>newline }|.
+        r_response = |{ r_response }Row Kind: DDIC Structure{ cl_abap_char_utilities=>newline }|.
 
       WHEN OTHERS.
 
-        r_response = |{ r_response }Type: { ls_table_type-datatype }{ cl_abap_char_utilities=>newline }|.
+        r_response = |{ r_response }Row Kind: { ls_table_type-datatype }{ cl_abap_char_utilities=>newline }|.
 
     ENDCASE.
+
+    LOOP AT lt_dd42v ASSIGNING FIELD-SYMBOL(<ls_dd42v>).
+      IF sy-tabix = 1.
+        r_response = |{ r_response }Key fields (DD42V):{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+      r_response = |{ r_response }TYPENAME: { <ls_dd42v>-typename }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }SECKEYNAME: { <ls_dd42v>-seckeyname }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }KEYFDPOS: { <ls_dd42v>-keyfdpos }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }ROWTYPEPOS: { <ls_dd42v>-rowtypepos }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }KEYFIELD: { <ls_dd42v>-keyfield }{ cl_abap_char_utilities=>newline }|.
+    ENDLOOP.
 
     IF l_state <> 'A'.
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline }WARNING: the table type is not active.|.
@@ -323,6 +368,8 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD update.
+
+    DATA lt_dd42v TYPE dd42v_tab.
 
     DATA ls_table_type TYPE dd40v.
 
@@ -372,6 +419,7 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_type_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_TTYP_GET'
@@ -382,12 +430,27 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       IMPORTING
         gotstate      = l_state
         dd40v_wa      = ls_table_type
+      TABLES
+        dd42v_tab     = lt_dd42v
       EXCEPTIONS
         illegal_input = 1
         OTHERS        = 2.
 
     IF sy-subrc <> 0.
       r_response = |Error while reading table type { l_table_type_name }.|.
+      RETURN.
+    ENDIF.
+
+    me->is_supported(
+      EXPORTING
+        i_table_type_name = l_table_type_name
+        i_state           = l_state
+      IMPORTING
+        e_is_supported    = DATA(is_supported)
+        e_response        = r_response
+    ).
+
+    IF is_supported = abap_false.
       RETURN.
     ENDIF.
 
@@ -399,10 +462,25 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       ls_table_type-rowtype = l_rowtype.
     ENDIF.
 
+    IF i_t_dd42v IS NOT INITIAL.
+
+      FREE lt_dd42v.
+
+      lt_dd42v = i_t_dd42v.
+
+      LOOP AT lt_dd42v ASSIGNING FIELD-SYMBOL(<ls_dd42v>).
+        <ls_dd42v>-typename = to_upper( condense( <ls_dd42v>-typename ) ).
+        <ls_dd42v>-keyfield = to_upper( condense( <ls_dd42v>-keyfield ) ).
+      ENDLOOP.
+
+    ENDIF.
+
     CALL FUNCTION 'DDIF_TTYP_PUT'
       EXPORTING
         name              = l_table_type_name
         dd40v_wa          = ls_table_type
+      TABLES
+        dd42v_tab         = lt_dd42v
       EXCEPTIONS
         ttyp_not_found    = 1                " No Definition Exists for Table Type
         name_inconsistent = 2                " Name in Sources Inconsistent with NAME
@@ -506,6 +584,7 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND obj_name = @l_table_type_name
+        AND delflag = @space
       INTO @DATA(ls_tadir).
 
     CALL FUNCTION 'DDIF_OBJECT_DELETE'
@@ -607,7 +686,8 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
         AND devclass = @l_package
-      INTO TABLE @DATA(lt_tadir). "#EC CI_GENBUFF
+        AND delflag = @space
+      INTO TABLE @DATA(lt_tadir).                       "#EC CI_GENBUFF
 
     IF sy-subrc <> 0.
       r_response = |No table type found.|.
@@ -736,6 +816,51 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
     ).
 
     r_response = l_transport_request.
+
+  ENDMETHOD.
+
+  METHOD is_supported.
+
+    DATA: lt_dd42v TYPE dd42v_tab,
+          lt_dd43v TYPE dd43v_tab.
+
+    DATA ls_dd40v TYPE dd40v.
+
+    DATA(l_state) = i_state.
+
+    e_is_supported = abap_true.
+
+    CALL FUNCTION 'DDIF_TTYP_GET'
+      EXPORTING
+        name          = i_table_type_name
+        state         = i_state
+      IMPORTING
+        gotstate      = l_state
+        dd40v_wa      = ls_dd40v
+      TABLES
+        dd42v_tab     = lt_dd42v
+        dd43v_tab     = lt_dd43v
+      EXCEPTIONS
+        illegal_input = 1
+        OTHERS        = 2.
+
+    IF sy-subrc <> 0.
+      e_is_supported = abap_false.
+      e_response = |Table type { i_table_type_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    IF lt_dd43v IS NOT INITIAL.
+      e_is_supported = abap_false.
+      e_response = |Table type { i_table_type_name } has secondary key, which is not supported by this tool.|.
+      RETURN.
+    ENDIF.
+
+    IF ls_dd40v-datatype <> 'STRU' ##NO_TEXT.
+      e_is_supported = abap_false.
+      e_response = |Table type { i_table_type_name } has a row kind not supported by this tool. Only DDIC Structures are supported as row type.|.
+      RETURN.
+    ENDIF.
 
   ENDMETHOD.
 
