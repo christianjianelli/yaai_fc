@@ -7,6 +7,8 @@ CLASS ycl_aai_fc_structure_tools DEFINITION
 
     INTERFACES if_oo_adt_classrun.
 
+    TYPES ty_dd03p_tt TYPE STANDARD TABLE OF dd03p WITH DEFAULT KEY.
+
     CONSTANTS: mc_pgmid    TYPE e071-pgmid  VALUE 'R3TR',
                mc_object   TYPE e071-object VALUE 'TABL',
                mc_tabclass TYPE tabclass    VALUE 'INTTAB'.
@@ -30,7 +32,7 @@ CLASS ycl_aai_fc_structure_tools DEFINITION
                 i_structure_name    TYPE yde_aai_fc_structure
                 i_short_description TYPE as4text OPTIONAL
                 i_transport_request TYPE yde_aai_fc_transport_request
-                i_t_components      TYPE ytt_aai_fc_struct_fields OPTIONAL
+                i_t_components      TYPE ytt_aai_fc_struct_fields_upd OPTIONAL
       RETURNING VALUE(r_response)   TYPE string.
 
     METHODS delete
@@ -71,6 +73,14 @@ CLASS ycl_aai_fc_structure_tools DEFINITION
                 i_structure_name  TYPE yde_aai_fc_structure
       RETURNING VALUE(r_response) TYPE string.
 
+    METHODS is_supported
+      IMPORTING
+        i_structure_name     TYPE yde_aai_fc_structure
+        i_t_structure_fields TYPE ty_dd03p_tt
+      EXPORTING
+        e_is_supported       TYPE abap_bool
+        e_response           TYPE string.
+
   PROTECTED SECTION.
   PRIVATE SECTION.
 ENDCLASS.
@@ -106,7 +116,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         OTHERS      = 3.
 
     IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the structure { l_structure_name }.'|.
+      r_response = |An error occurred while activating the structure { l_structure_name }.|.
       RETURN.
     ENDIF.
 
@@ -177,7 +187,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       APPEND INITIAL LINE TO lt_structure_fields ASSIGNING FIELD-SYMBOL(<ls_structure_field>).
 
       <ls_structure_field>-tabname = l_structure_name.
-      <ls_structure_field>-fieldname = <ls_component>-field_name.
+      <ls_structure_field>-fieldname = condense( to_upper( <ls_component>-field_name ) ).
       <ls_structure_field>-position = l_position.
       <ls_structure_field>-ddlanguage = sy-langu.
       <ls_structure_field>-ddtext = <ls_component>-short_description.
@@ -195,6 +205,9 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
         IF l_error IS INITIAL.
           <ls_structure_field>-datatype = l_data_type.
+        ELSE.
+          r_response = l_error.
+          RETURN.
         ENDIF.
 
       ENDIF.
@@ -486,9 +499,11 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
                        i_structure_name    = 'ZST_TEST_DDIF_TABL_PUT1'
                        i_short_description = 'Test Structure Create tool'
                        i_transport_request = 'NPLK900132'
-                       i_t_components      = VALUE #( ( field_name = 'DOCID' data_type = 'CHAR' length = '10' )
-                                                      ( field_name = 'TOTAMT' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURCY' )
-                                                      ( field_name = 'CURCY' data_element = 'WAERS' ) )
+                       i_t_components      = VALUE #( ( field_name = 'FIELD1' data_type = 'CHAR' length = '10' )
+                                                      ( field_name = 'FIELD2' deletion_flag = abap_true )
+                                                      ( field_name = 'VAL' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURRENCY' )
+                                                      ( field_name = 'CURRENCY' data_element = 'WAERS' )
+                                                      ( field_name = 'TOTAMT' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURRENCY' ) )
                      ).
 
       WHEN l_delete.
@@ -544,6 +559,25 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
     IF sy-subrc = 0.
       r_locked = abap_true.
     ENDIF.
+
+  ENDMETHOD.
+
+
+  METHOD is_supported.
+
+    CLEAR e_response.
+
+    e_is_supported = abap_true.
+
+    LOOP AT i_t_structure_fields ASSIGNING FIELD-SYMBOL(<ls_structure_field>).
+
+      IF <ls_structure_field>-fieldname(1) = '.'. ".INCLUDE / .APPEND
+        e_is_supported = abap_false.
+        e_response = |Structure { i_structure_name } was not changed. Structures with includes are not supported. Update must be done manually by the ABAP developer.|.
+        EXIT.
+      ENDIF.
+
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -732,7 +766,11 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
   METHOD update.
 
-    DATA lt_structure_fields TYPE STANDARD TABLE OF dd03p.
+    DATA: lt_structure_fields TYPE STANDARD TABLE OF dd03p,
+          lt_dd05m            TYPE STANDARD TABLE OF dd05m,
+          lt_dd08v            TYPE STANDARD TABLE OF dd08v,
+          lt_dd35v            TYPE STANDARD TABLE OF dd35v,
+          lt_dd36m            TYPE STANDARD TABLE OF dd36m.
 
     DATA ls_structure TYPE dd02v.
 
@@ -779,12 +817,29 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         dd02v_wa      = ls_structure
       TABLES
         dd03p_tab     = lt_structure_fields
+        dd05m_tab     = lt_dd05m
+        dd08v_tab     = lt_dd08v
+        dd35v_tab     = lt_dd35v
+        dd36m_tab     = lt_dd36m
       EXCEPTIONS
         illegal_input = 1
         OTHERS        = 2.
 
     IF sy-subrc <> 0.
       r_response = |Structure { l_structure_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    me->is_supported(
+      EXPORTING
+        i_structure_name     = l_structure_name
+        i_t_structure_fields = lt_structure_fields
+      IMPORTING
+        e_is_supported       = DATA(l_is_supported)
+        e_response           = r_response
+    ).
+
+    IF l_is_supported = abap_false.
       RETURN.
     ENDIF.
 
@@ -803,22 +858,56 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       ls_structure-ddtext = i_short_description.
     ENDIF.
 
-    IF i_t_components IS NOT INITIAL.
+    DATA(lt_components) = i_t_components.
 
-      FREE lt_structure_fields.
+    LOOP AT lt_components ASSIGNING FIELD-SYMBOL(<ls_component>).
+      <ls_component>-field_name = to_upper( condense( <ls_component>-field_name ) ).
+    ENDLOOP.
 
-      DATA(lo_aai_fc_ddic_tools) = NEW ycl_aai_fc_ddic_tools_util( ).
+    IF lt_components IS NOT INITIAL.
+
+      LOOP AT lt_structure_fields ASSIGNING FIELD-SYMBOL(<ls_structure_field>).
+
+        READ TABLE lt_components ASSIGNING <ls_component>
+          WITH KEY field_name = <ls_structure_field>-fieldname.
+
+        IF sy-subrc <> 0.
+
+          r_response = |The field { <ls_structure_field>-fieldname } is missing. If you want to delete it send it with the deletion flag set.|.
+
+          RETURN.
+
+        ENDIF.
+
+        IF <ls_component>-deletion_flag IS NOT INITIAL.
+          <ls_structure_field>-fieldname = '#DELETED#'.
+        ENDIF.
+
+      ENDLOOP.
 
     ENDIF.
 
-    LOOP AT i_t_components ASSIGNING FIELD-SYMBOL(<ls_component>).
+    DELETE lt_structure_fields WHERE fieldname = '#DELETED#'.
+
+    DELETE lt_components WHERE deletion_flag IS NOT INITIAL.
+
+    LOOP AT lt_components ASSIGNING <ls_component>.
+
+      IF sy-tabix = 1.
+        DATA(lo_aai_fc_ddic_tools) = NEW ycl_aai_fc_ddic_tools_util( ).
+      ENDIF.
 
       DATA(l_position) = sy-tabix.
 
-      APPEND INITIAL LINE TO lt_structure_fields ASSIGNING FIELD-SYMBOL(<ls_structure_field>).
+      READ TABLE lt_structure_fields ASSIGNING <ls_structure_field>
+        WITH KEY fieldname = <ls_component>-field_name.
 
-      <ls_structure_field>-tabname = l_structure_name.
-      <ls_structure_field>-fieldname = <ls_component>-field_name.
+      IF sy-subrc <> 0.
+        APPEND INITIAL LINE TO lt_structure_fields ASSIGNING <ls_structure_field>.
+        <ls_structure_field>-tabname   = l_structure_name.
+        <ls_structure_field>-fieldname = <ls_component>-field_name.
+      ENDIF.
+
       <ls_structure_field>-position = l_position.
       <ls_structure_field>-ddlanguage = sy-langu.
       <ls_structure_field>-ddtext = <ls_component>-short_description.
@@ -836,6 +925,8 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
         IF l_error IS INITIAL.
           <ls_structure_field>-datatype = l_data_type.
+        ELSE.
+          EXIT.
         ENDIF.
 
       ENDIF.
@@ -844,10 +935,48 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       <ls_structure_field>-decimals = <ls_component>-decimals.
 
       IF <ls_component>-ref_field IS NOT INITIAL.
-        <ls_structure_field>-reftable = l_structure_name.
+        <ls_structure_field>-reftable = COND #( WHEN <ls_component>-ref_table IS NOT INITIAL
+                                                THEN condense( to_upper( <ls_component>-ref_table ) )
+                                                ELSE l_structure_name ).
         <ls_structure_field>-reffield = condense( to_upper( <ls_component>-ref_field ) ).
       ENDIF.
 
+    ENDLOOP.
+
+    IF l_error IS NOT INITIAL.
+      r_response = l_error.
+      RETURN.
+    ENDIF.
+
+    IF lt_structure_fields IS INITIAL.
+
+      r_response = 'The deletion of all structure fields is not possible.'.
+
+      RETURN.
+
+    ENDIF.
+
+    SORT lt_structure_fields BY position.
+
+    LOOP AT lt_dd08v INTO DATA(ls_dd08v).
+      ls_dd08v-fieldname = to_upper( condense( ls_dd08v-fieldname ) ).
+      READ TABLE lt_structure_fields WITH KEY fieldname = ls_dd08v-fieldname TRANSPORTING NO FIELDS.
+      IF sy-subrc <> 0.
+        DELETE lt_dd05m WHERE fieldname = ls_dd08v-fieldname.
+        DELETE lt_dd08v WHERE fieldname = ls_dd08v-fieldname.
+      ENDIF.
+    ENDLOOP.
+
+    LOOP AT lt_dd35v INTO DATA(ls_dd35v).
+      IF ls_dd35v-fieldname IS INITIAL.   " structure-level search help: keep it
+        CONTINUE.
+      ENDIF.
+      ls_dd35v-fieldname = to_upper( condense( ls_dd35v-fieldname ) ).
+      READ TABLE lt_structure_fields WITH KEY fieldname = ls_dd35v-fieldname TRANSPORTING NO FIELDS.
+      IF sy-subrc <> 0.
+        DELETE lt_dd36m WHERE fieldname = ls_dd35v-fieldname.
+        DELETE lt_dd35v WHERE fieldname = ls_dd35v-fieldname.
+      ENDIF.
     ENDLOOP.
 
     CALL FUNCTION 'DDIF_TABL_PUT'
@@ -856,6 +985,10 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         dd02v_wa          = ls_structure
       TABLES
         dd03p_tab         = lt_structure_fields
+        dd05m_tab         = lt_dd05m
+        dd08v_tab         = lt_dd08v
+        dd35v_tab         = lt_dd35v
+        dd36m_tab         = lt_dd36m
       EXCEPTIONS
         tabl_not_found    = 1
         name_inconsistent = 2
@@ -911,3 +1044,4 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
   ENDMETHOD.
 ENDCLASS.
+

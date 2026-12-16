@@ -133,6 +133,9 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
     ls_table_type-ddlanguage = sy-langu.
     ls_table_type-ddtext = i_short_description.
     ls_table_type-rowtype = l_rowtype.
+    ls_table_type-accessmode = 'T'.   " Standard table
+    ls_table_type-keydef = 'D'.       " Standard key
+    ls_table_type-keykind = 'N'.      " Non-unique
     ls_table_type-as4user = sy-uname.
     ls_table_type-as4date = sy-datum.
     ls_table_type-as4time = sy-uzeit.
@@ -789,3 +792,4 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
   ENDMETHOD.
 
 ENDCLASS.
+
