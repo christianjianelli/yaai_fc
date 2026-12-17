@@ -82,10 +82,10 @@ CLASS ycl_aai_fc_sql_tools IMPLEMENTATION.
 
   METHOD _is_authorized.
 
-    r_authorized = COND #( WHEN i_operation = 'INSERT' AND i_table_name IN me->_insert_whitelist THEN abap_true
-                           WHEN i_operation = 'READ'   AND i_table_name IN me->_read_whitelist   THEN abap_true
-                           WHEN i_operation = 'UPDATE' AND i_table_name IN me->_update_whitelist THEN abap_true
-                           WHEN i_operation = 'DELETE' AND i_table_name IN me->_delete_whitelist THEN abap_true
+    r_authorized = COND #( WHEN i_operation = 'INSERT' AND i_table_name IN me->_insert_whitelist AND me->_insert_whitelist IS NOT INITIAL THEN abap_true
+                           WHEN i_operation = 'READ'   AND i_table_name IN me->_read_whitelist   AND me->_read_whitelist   IS NOT INITIAL THEN abap_true
+                           WHEN i_operation = 'UPDATE' AND i_table_name IN me->_update_whitelist AND me->_update_whitelist IS NOT INITIAL THEN abap_true
+                           WHEN i_operation = 'DELETE' AND i_table_name IN me->_delete_whitelist AND me->_delete_whitelist IS NOT INITIAL THEN abap_true
                            ELSE abap_false ).
 
   ENDMETHOD.

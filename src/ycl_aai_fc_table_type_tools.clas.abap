@@ -396,10 +396,6 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
 
     l_table_type_name = condense( to_upper( l_table_type_name ) ).
 
-    DATA(l_rowtype) = i_rowtype.
-
-    l_rowtype = condense( to_upper( l_rowtype ) ).
-
     IF me->exists( l_table_type_name ) = abap_false.
       r_response = |Table Type { l_table_type_name } not found.|.
       RETURN.
@@ -458,8 +454,20 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       ls_table_type-ddtext = i_short_description.
     ENDIF.
 
-    IF l_rowtype IS NOT INITIAL.
-      ls_table_type-rowtype = l_rowtype.
+    IF i_rowtype IS NOT INITIAL.
+      ls_table_type-rowtype = condense( to_upper( i_rowtype ) ).
+    ENDIF.
+
+    IF i_access_mode IS NOT INITIAL.
+      ls_table_type-accessmode = to_upper( i_access_mode ).
+    ENDIF.
+
+    IF i_keydef IS NOT INITIAL.
+      ls_table_type-keydef = to_upper( i_keydef ).
+    ENDIF.
+
+    IF i_keykind IS NOT INITIAL.
+      ls_table_type-keykind = to_upper( i_keykind ).
     ENDIF.
 
     IF i_t_dd42v IS NOT INITIAL.
