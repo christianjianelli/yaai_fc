@@ -403,6 +403,14 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
         AND b~trstatus = 'D'
       INTO TABLE @lt_transport_request.
 
+    IF lt_transport_request IS NOT INITIAL.
+
+      e_transport_request = lt_transport_request[ 1 ]-transport_request.
+
+      RETURN.
+
+    ENDIF.
+
   ENDMETHOD.
 
   METHOD if_oo_adt_classrun~main.

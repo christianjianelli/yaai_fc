@@ -59,6 +59,13 @@ CLASS ycl_aai_fc_oo_interface_tools DEFINITION
                 i_interface_name  TYPE yde_aai_fc_oo_interface_name
       RETURNING VALUE(r_response) TYPE string.
 
+    METHODS is_supported
+      IMPORTING
+        i_interface_name TYPE yde_aai_fc_oo_interface_name
+      EXPORTING
+        e_is_supported   TYPE abap_bool
+        e_response       TYPE string.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -74,7 +81,9 @@ CLASS ycl_aai_fc_oo_interface_tools DEFINITION
 
     METHODS _lock
       IMPORTING
-        i_interface_name TYPE yde_aai_fc_oo_interface_name.
+        i_interface_name TYPE yde_aai_fc_oo_interface_name
+      EXPORTING
+        e_error          TYPE string.
 
     METHODS _unlock
       IMPORTING
@@ -109,6 +118,11 @@ CLASS ycl_aai_fc_oo_interface_tools DEFINITION
       EXPORTING
         et_check_run_reports TYPE if_adt_check_run_response=>gty_check_run_reports.
 
+    METHODS _get_error
+      IMPORTING
+                i_s_response   TYPE sadt_rest_response
+      RETURNING VALUE(r_error) TYPE string.
+
     METHODS _is_active
       IMPORTING
                 i_interface_name   TYPE yde_aai_fc_oo_interface_name
@@ -124,10 +138,7 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
     DATA: ls_request   TYPE sadt_rest_request,
           ls_response  TYPE sadt_rest_response,
-          ls_intf_data TYPE if_adt_oo_types=>ty_intf_data,
-          ls_exc_data  TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_intf_data TYPE if_adt_oo_types=>ty_intf_data.
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
@@ -165,28 +176,10 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    r_response = me->_get_error( ls_response ).
 
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-
-      r_response = ls_exc_data-message.
-
+    IF r_response IS NOT INITIAL.
       RETURN.
-
     ENDIF.
 
     r_response = |Interface { i_interface_name } created successfully!|.
@@ -295,27 +288,17 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
       ENDIF.
 
-      IF r_response IS NOT INITIAL.
-        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
-      ENDIF.
-
-      SELECT clsname, version
-        FROM seoclassdf
-        WHERE clsname = @<ls_tadir>-obj_name
-        INTO TABLE @DATA(lt_seoclassdf).
-
-      READ TABLE lt_seoclassdf TRANSPORTING NO FIELDS
-        WITH KEY version = '0'.
-
-      IF sy-subrc = 0.
-        DATA(l_inactive) = abap_true.
-      ENDIF.
+      DATA(l_is_active) = me->_is_active( CONV #( <ls_tadir>-obj_name ) ).
 
       SELECT SINGLE clsname, langu, descript
         FROM seoclasstx
         WHERE clsname = @<ls_tadir>-obj_name
           AND langu = @sy-langu
         INTO @DATA(ls_seoclasstx).
+
+      IF sy-subrc <> 0.
+        CLEAR ls_seoclasstx.
+      ENDIF.
 
       IF i_short_description IS NOT INITIAL.
 
@@ -325,22 +308,26 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
       ENDIF.
 
+      IF r_response IS NOT INITIAL.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
       r_response = |{ r_response }Interface: { <ls_tadir>-obj_name }{ cl_abap_char_utilities=>newline }|.
       r_response = |{ r_response }Description: { ls_seoclasstx-descript }{ cl_abap_char_utilities=>newline }|.
       r_response = |{ r_response }Package: { <ls_tadir>-devclass }{ cl_abap_char_utilities=>newline }|.
       r_response = |{ r_response }Original language: { <ls_tadir>-masterlang }{ cl_abap_char_utilities=>newline }|.
 
-      IF l_inactive = abap_true.
+      IF l_is_active = abap_false.
         r_response = |{ r_response }Activation status: Inactive{ cl_abap_char_utilities=>newline }|.
       ELSE.
         r_response = |{ r_response }Activation status: Active{ cl_abap_char_utilities=>newline }|.
       ENDIF.
 
-      FREE lt_seoclassdf.
-
-      CLEAR ls_seoclasstx.
-
     ENDLOOP.
+
+    IF r_response IS INITIAL.
+      r_response = |No interface found in package { l_package }.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -365,17 +352,7 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    SELECT clsname, version
-      FROM seoclassdf
-      WHERE clsname = @ls_tadir-obj_name
-      INTO TABLE @DATA(lt_seoclassdf).
-
-    READ TABLE lt_seoclassdf TRANSPORTING NO FIELDS
-      WITH KEY version = '0'.
-
-    IF sy-subrc = 0.
-      DATA(l_inactive) = abap_true.
-    ENDIF.
+    DATA(l_is_active) = me->_is_active( l_interface_name ).
 
     SELECT SINGLE clsname, langu, descript
       FROM seoclasstx
@@ -388,7 +365,7 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
     r_response = |{ r_response }Package: { ls_tadir-devclass }{ cl_abap_char_utilities=>newline }|.
     r_response = |{ r_response }Original language: { ls_tadir-masterlang }{ cl_abap_char_utilities=>newline }|.
 
-    IF l_inactive = abap_true.
+    IF l_is_active = abap_false.
       r_response = |{ r_response }Activation status: Inactive|.
     ELSE.
       r_response = |{ r_response }Activation status: Active|.
@@ -405,10 +382,7 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
   METHOD update.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_response TYPE sadt_rest_response.
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
@@ -429,7 +403,29 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    me->_lock( l_interface_name ).
+    me->is_supported(
+      EXPORTING
+        i_interface_name = l_interface_name
+      IMPORTING
+        e_is_supported   = DATA(l_is_supported)
+        e_response       = r_response
+    ).
+
+    IF l_is_supported = abap_false.
+      RETURN.
+    ENDIF.
+
+    me->_lock(
+      EXPORTING
+        i_interface_name = l_interface_name
+      IMPORTING
+        e_error          = DATA(l_lock_error)
+    ).
+
+    IF l_lock_error IS NOT INITIAL.
+      r_response = |Interface { l_interface_name } was not updated. { l_lock_error }|.
+      RETURN.
+    ENDIF.
 
     ls_request-request_line-method = 'PUT'.
     ls_request-request_line-uri = |{ mc_uri }/{ to_lower( l_interface_name ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
@@ -446,27 +442,11 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    r_response = me->_get_error( ls_response ).
 
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
+    IF r_response IS NOT INITIAL.
 
       me->_unlock( l_interface_name ).
-
-      r_response = ls_exc_data-message.
 
       RETURN.
 
@@ -539,7 +519,22 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
     l_interface_name = to_lower( condense( l_interface_name ) ).
 
-    lt_checkrun_objects = VALUE #( ( object_reference-uri = |{ me->mc_uri }/{ l_interface_name }|
+    DATA(l_tadir_name) = to_upper( l_interface_name ).
+
+    SELECT SINGLE @abap_true
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_tadir_name
+        AND delflag <> @abap_true
+      INTO @DATA(l_exists).
+
+    IF sy-subrc <> 0.
+      r_response = |Interface { l_tadir_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    lt_checkrun_objects = VALUE #( ( object_reference-uri = |{ mc_uri }/{ cl_http_utility=>escape_url( CONV string( l_interface_name ) ) }|
                                      version = 'inactive' ) ).
 
     TRY.
@@ -560,6 +555,11 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
+    IF condense( ls_response-status_line-status_code ) <> '200'.
+      r_response = |The syntax check of interface { l_tadir_name } could not be executed: { ls_response-status_line-status_code } { ls_response-status_line-reason_phrase }|.
+      RETURN.
+    ENDIF.
+
     DATA(l_message_body) = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
 
     me->_deserialize_check_run_reports(
@@ -568,6 +568,17 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         et_check_run_reports = me->_t_check_run_reports
     ).
+
+    IF me->_t_check_run_reports IS INITIAL.
+      r_response = |The syntax check of interface { l_tadir_name } returned no report. The result is unknown.|.
+      RETURN.
+    ENDIF.
+
+    LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_report>)
+      WHERE status <> if_adt_check_run_response=>c_s_check_run_status-processed.
+      r_response = |The syntax check of interface { l_tadir_name } was not processed: { <ls_report>-status_text }|.
+      RETURN.
+    ENDLOOP.
 
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
 
@@ -581,7 +592,13 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
         ENDIF.
 
-        r_response = |{ r_response }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
+        DATA(l_severity) = SWITCH string( <ls_result>-type
+                                          WHEN 'W' THEN `Warning: `
+                                          WHEN 'I' THEN `Info: `
+                                          WHEN 'S' THEN `Info: `
+                                          ELSE `Error: ` ).
+
+        r_response = |{ r_response }{ l_severity }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
 
         IF l_line IS NOT INITIAL.
 
@@ -592,6 +609,8 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
           ENDIF.
 
         ENDIF.
+
+        CLEAR: l_line, l_column.
 
       ENDLOOP.
 
@@ -614,15 +633,30 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
     l_interface_name = to_upper( condense( l_interface_name ) ).
 
+    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_interface_name
+        AND delflag <> @abap_true
+      INTO @DATA(ls_tadir).
+
+    IF sy-subrc <> 0.
+      r_response = |Interface { l_interface_name } not found.|.
+      RETURN.
+    ENDIF.
+
     DATA(l_has_errors) = abap_false.
 
-    r_response = me->check_syntax( i_interface_name = l_interface_name ).
+    r_response = me->check_syntax( i_interface_name = i_interface_name ).
 
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
-      IF <ls_check_run_report>-results IS NOT INITIAL.
-        l_has_errors = abap_true.
-        EXIT.
-      ENDIF.
+      LOOP AT <ls_check_run_report>-results ASSIGNING FIELD-SYMBOL(<ls_result>).
+        IF <ls_result>-type = 'E'.
+          l_has_errors = abap_true.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
     ENDLOOP.
 
     IF l_has_errors = abap_true.
@@ -658,6 +692,8 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    FREE r_response.
+
     lo_checklist->get_error_messages(
       IMPORTING
         p_error_tab = DATA(lt_errors)                 " Error Message Table
@@ -685,6 +721,10 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
     IF me->_is_active( l_interface_name ) = abap_true.
 
       r_response = |Interface { i_interface_name } activated.|.
+
+    ELSEIF r_response IS INITIAL.
+
+      r_response = |Interface { i_interface_name } was not activated.|.
 
     ENDIF.
 
@@ -729,6 +769,12 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
+    r_source = me->_get_error( ls_response ).
+
+    IF r_source IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
     r_source = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
 
   ENDMETHOD.
@@ -737,12 +783,16 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
 
     DATA: ls_request     TYPE sadt_rest_request,
           ls_response    TYPE sadt_rest_response,
-          ls_lock_result TYPE sadt_object_lock_result2.
+          ls_lock_result TYPE sadt_object_lock_result2,
+          ls_exc_data    TYPE sadt_exception.
+
+    DATA l_langu TYPE t002-laiso.
+
+    CLEAR: e_error, me->_lock_handle.
 
     DATA(l_interface_name) = to_lower( condense( i_interface_name ) ).
 
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    "/sap/bc/adt/oo/interfaces/zif_test_create_fc_03?_action=LOCK&accessMode=MODIFY
     ls_request-request_line-uri = |{ me->mc_uri }/{ l_interface_name }?_action=LOCK&accessMode=MODIFY|.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
@@ -761,11 +811,44 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
           SOURCE XML ls_response-message_body
           RESULT data = ls_lock_result.
 
-      CATCH cx_transformation_error.
-        RETURN.
+      CATCH cx_transformation_error ##NO_HANDLER.
     ENDTRY.
 
-    me->_lock_handle = ls_lock_result-lock_handle.
+    IF ls_lock_result-lock_handle IS NOT INITIAL.
+
+      me->_lock_handle = ls_lock_result-lock_handle.
+
+      IF ls_lock_result-modification_support = if_adt_lock_result=>co_mod_support_logged_only.
+
+        me->_unlock( i_interface_name ).
+
+        CLEAR me->_lock_handle.
+
+        e_error = |Changing it would be a modification without the Modification Assistant.|.
+
+      ENDIF.
+
+      RETURN.
+
+    ENDIF.
+
+    TRY.
+
+        SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+
+        CALL TRANSFORMATION sadt_exception
+          SOURCE XML ls_response-message_body
+          RESULT exception_data = ls_exc_data
+                 langu          = l_langu.
+
+      CATCH cx_transformation_error ##NO_HANDLER.
+    ENDTRY.
+
+    IF ls_exc_data-message IS NOT INITIAL.
+      e_error = ls_exc_data-message.
+    ELSE.
+      e_error = |The interface could not be locked.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -897,10 +980,7 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
   METHOD _set_properties.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_response TYPE sadt_rest_response.
 
     CLEAR: e_error_description,
            e_success.
@@ -933,31 +1013,69 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS INITIAL.
+    e_error_description = me->_get_error( ls_response ).
 
-      e_success = abap_true.
+    e_success = xsdbool( e_error_description IS INITIAL ).
 
+  ENDMETHOD.
+
+  METHOD _get_error.
+
+    DATA ls_exc_data TYPE sadt_exception.
+
+    DATA l_langu TYPE t002-laiso.
+
+    CLEAR r_error.
+
+    DATA(l_status_code) = condense( i_s_response-status_line-status_code ).
+
+    IF l_status_code CP '2*'. "200 OK, 201 Created, ...
       RETURN.
-
-    ELSE.
-
-      e_success = abap_false.
-
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-          e_error_description = ls_exc_data-message.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
     ENDIF.
+
+    TRY.
+
+        SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+
+        CALL TRANSFORMATION sadt_exception
+          SOURCE XML i_s_response-message_body
+          RESULT exception_data = ls_exc_data
+                 langu          = l_langu.
+
+      CATCH cx_transformation_error ##NO_HANDLER.
+    ENDTRY.
+
+    IF ls_exc_data-message IS NOT INITIAL.
+      r_error = ls_exc_data-message.
+    ELSE.
+      r_error = |SAP returned { l_status_code } { i_s_response-status_line-reason_phrase }.|.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD is_supported.
+
+    CLEAR e_response.
+
+    e_is_supported = abap_false.
+
+    DATA(l_interface_name) = i_interface_name.
+
+    l_interface_name = to_upper( condense( l_interface_name ) ).
+
+    SELECT SINGLE genflag
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_interface_name
+      INTO @DATA(l_genflag).
+
+    IF l_genflag IS NOT INITIAL.
+      e_response = |Interface { l_interface_name } was not changed. Generated interfaces are not supported. Update must be done manually by the ABAP developer.|.
+      RETURN.
+    ENDIF.
+
+    e_is_supported = abap_true.
 
   ENDMETHOD.
 
