@@ -86,6 +86,19 @@ CLASS ycl_aai_fc_include_tools DEFINITION
         e_error        TYPE string
         e_source       TYPE string.
 
+    METHODS _check_owner
+      IMPORTING
+        i_include_name   TYPE yde_aai_fc_include_name
+      EXPORTING
+        e_error          TYPE string
+        e_generated      TYPE abap_bool
+        e_function_group TYPE tadir-obj_name.
+
+    METHODS _get_uri
+      IMPORTING
+                i_include_name TYPE yde_aai_fc_include_name
+      RETURNING VALUE(r_uri)   TYPE string.
+
     METHODS _get_main_program
       IMPORTING
         i_include_name TYPE yde_aai_fc_include_name
@@ -131,27 +144,18 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_include_name = to_upper( condense( l_include_name ) ).
 
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @l_include_name
-        AND delflag <> @abap_true
-      INTO @DATA(ls_tadir).
+    "Includes of function groups have no entry of their own in TADIR
+    SELECT SINGLE subc
+      FROM progdir
+      WHERE name = @l_include_name
+      INTO @DATA(l_subc).
 
     IF sy-subrc <> 0.
       r_response = |Include { l_include_name } not found.|.
       RETURN.
     ENDIF.
 
-    "Includes have the same object type as programs (R3TR PROG)
-    SELECT SINGLE @abap_true
-      FROM progdir
-      WHERE name = @l_include_name
-        AND subc = 'I'
-      INTO @DATA(l_is_include).
-
-    IF sy-subrc <> 0.
+    IF l_subc <> 'I'.
       r_response = |{ l_include_name } is a program, not an include. Use the program tools instead (e.g. read_program).|.
       RETURN.
     ENDIF.
@@ -347,20 +351,36 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_include_name =  to_upper( condense( l_include_name ) ).
 
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang, genflag
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @l_include_name
-        AND delflag <> @abap_true
-      INTO @DATA(ls_tadir).
+    "Includes of function groups have no entry of their own in TADIR
+    SELECT SINGLE subc
+      FROM progdir
+      WHERE name = @l_include_name
+      INTO @DATA(l_subc).
 
     IF sy-subrc <> 0.
       r_response = |Include { l_include_name } not found.|.
       RETURN.
     ENDIF.
 
-    IF ls_tadir-genflag IS NOT INITIAL.
+    IF l_subc <> 'I'.
+      r_response = |{ l_include_name } is a program, not an include. Use the program tools instead (e.g. update_program).|.
+      RETURN.
+    ENDIF.
+
+    me->_check_owner(
+      EXPORTING
+        i_include_name = l_include_name
+      IMPORTING
+        e_error        = DATA(l_owner_error)
+        e_generated    = DATA(l_generated)
+    ).
+
+    IF l_owner_error IS NOT INITIAL.
+      r_response = |Include { l_include_name } was not updated. { l_owner_error }|.
+      RETURN.
+    ENDIF.
+
+    IF l_generated = abap_true.
       r_response = |Include { l_include_name } was not updated. Generated includes are not supported. Update must be done manually by the ABAP developer.|.
       RETURN.
     ENDIF.
@@ -383,7 +403,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     ENDIF.
 
     ls_request-request_line-method = 'PUT'.
-    ls_request-request_line-uri = |{ mc_uri }/{ cl_http_utility=>escape_url( to_lower( l_include_name ) ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
+    ls_request-request_line-uri = |{ me->_get_uri( l_include_name ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -471,16 +491,19 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_include_name = to_upper( condense( l_include_name ) ).
 
-    SELECT SINGLE @abap_true
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @l_include_name
-        AND delflag <> @abap_true
-      INTO @DATA(l_exists).
+    "Includes of function groups have no entry of their own in TADIR
+    SELECT SINGLE subc
+      FROM progdir
+      WHERE name = @l_include_name
+      INTO @DATA(l_subc).
 
     IF sy-subrc <> 0.
       r_response = |Include { l_include_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    IF l_subc <> 'I'.
+      r_response = |{ l_include_name } is a program, not an include. Use the program tools instead (e.g. check_program_syntax).|.
       RETURN.
     ENDIF.
 
@@ -761,16 +784,37 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_include_name = to_upper( condense( l_include_name ) ).
 
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @l_include_name
-        AND delflag <> @abap_true
-      INTO @DATA(ls_tadir).
+    "Includes of function groups have no entry of their own in TADIR
+    SELECT SINGLE subc
+      FROM progdir
+      WHERE name = @l_include_name
+      INTO @DATA(l_subc).
 
     IF sy-subrc <> 0.
       r_response = |Include { l_include_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    IF l_subc <> 'I'.
+      r_response = |{ l_include_name } is a program, not an include. Use the program tools instead (e.g. activate_program).|.
+      RETURN.
+    ENDIF.
+
+    me->_check_owner(
+      EXPORTING
+        i_include_name = l_include_name
+      IMPORTING
+        e_error          = DATA(l_owner_error)
+        e_function_group = DATA(l_function_group)
+    ).
+
+    IF l_owner_error IS NOT INITIAL.
+      r_response = |Include { l_include_name } was not activated. { l_owner_error }|.
+      RETURN.
+    ENDIF.
+
+    IF me->_is_active( l_include_name ) = abap_true.
+      r_response = |Include { l_include_name } is already active.|.
       RETURN.
     ENDIF.
 
@@ -825,9 +869,27 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
         OTHERS                 = 4.
 
     IF sy-subrc <> 0.
-      " Handle activation error
+
       r_response = |Error while activating the include { l_include_name }.|.
+
+      IF sy-msgid IS NOT INITIAL.
+        MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+          WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4
+          INTO DATA(l_activation_message).
+        r_response = |{ r_response } { l_activation_message }|.
+      ENDIF.
+
+      IF l_has_messages = abap_true.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_check_response }|.
+      ENDIF.
+
+      "Inactive changes that depend on each other can only be activated together
+      IF l_function_group IS NOT INITIAL.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }If other objects of the function group have inactive changes, activate the function group { l_function_group } instead.|.
+      ENDIF.
+
       RETURN.
+
     ENDIF.
 
     IF me->_is_active( l_include_name ) = abap_true.
@@ -878,10 +940,8 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     CLEAR: e_error, me->_lock_handle.
 
-    DATA(l_include_name) = to_lower( condense( i_include_name ) ).
-
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }?_action=LOCK&accessMode=MODIFY|.
+    ls_request-request_line-uri = |{ me->_get_uri( i_include_name ) }?_action=LOCK&accessMode=MODIFY|.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -932,10 +992,8 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     DATA: ls_request  TYPE sadt_rest_request,
           ls_response TYPE sadt_rest_response.
 
-    DATA(l_include_name) = to_lower( condense( i_include_name ) ).
-
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
+    ls_request-request_line-uri = |{ me->_get_uri( i_include_name ) }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
     CALL FUNCTION 'SADT_REST_RFC_ENDPOINT'
@@ -943,6 +1001,98 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
         request  = ls_request
       IMPORTING
         response = ls_response.
+
+  ENDMETHOD.
+
+  METHOD _check_owner.
+
+    DATA: l_include            TYPE rs38l-include,
+          l_namespace          TYPE rs38l-namespace,
+          l_group              TYPE rs38l-area,
+          l_suffix             TYPE rs38l-suffix,
+          l_reserved           TYPE c LENGTH 1,
+          l_function_group     TYPE tadir-obj_name.
+
+    CLEAR: e_error, e_generated, e_function_group.
+
+    SELECT SINGLE genflag
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @i_include_name
+        AND delflag <> @abap_true
+      INTO @DATA(l_genflag).
+
+    IF sy-subrc = 0.
+      e_generated = xsdbool( l_genflag IS NOT INITIAL ).
+      RETURN.
+    ENDIF.
+
+    "Includes without an entry of their own belong to another object. Only function groups are supported
+    l_include = i_include_name.
+
+    CALL FUNCTION 'FUNCTION_INCLUDE_SPLIT'
+      IMPORTING
+        namespace     = l_namespace
+        group         = l_group
+        suffix        = l_suffix
+        reserved_name = l_reserved
+      CHANGING
+        include       = l_include
+      EXCEPTIONS
+        OTHERS        = 1.
+
+    IF sy-subrc <> 0.
+      CLEAR: l_group, l_suffix, l_reserved.
+    ENDIF.
+
+    "Includes LxxxU01, LxxxU02, ... contain the function modules
+    IF l_reserved IS NOT INITIAL AND l_suffix(1) = 'U' AND l_suffix+1(2) CO '0123456789'.
+      e_error = |It contains a function module. Use the function module tools instead.|.
+      RETURN.
+    ENDIF.
+
+    IF l_group IS NOT INITIAL.
+
+      l_function_group = |{ l_namespace }{ l_group }|.
+
+      SELECT SINGLE genflag
+        FROM tadir
+        WHERE pgmid = @mc_pgmid
+          AND object = 'FUGR'
+          AND obj_name = @l_function_group
+          AND delflag <> @abap_true
+        INTO @l_genflag.
+
+      IF sy-subrc = 0.
+        e_generated = xsdbool( l_genflag IS NOT INITIAL ).
+        e_function_group = l_function_group.
+        RETURN.
+      ENDIF.
+
+    ENDIF.
+
+    e_error = |It belongs to another object, e.g. a class.|.
+
+  ENDMETHOD.
+
+  METHOD _get_uri.
+
+    me->_check_owner(
+      EXPORTING
+        i_include_name   = i_include_name
+      IMPORTING
+        e_function_group = DATA(l_function_group)
+    ).
+
+    "Includes of function groups can be read like other includes, but only changed as part of the function group
+    IF l_function_group IS INITIAL.
+      r_uri = mc_uri.
+    ELSE.
+      r_uri = |/sap/bc/adt/functions/groups/{ cl_http_utility=>escape_url( to_lower( l_function_group ) ) }/includes|.
+    ENDIF.
+
+    r_uri = |{ r_uri }/{ cl_http_utility=>escape_url( to_lower( condense( i_include_name ) ) ) }|.
 
   ENDMETHOD.
 
