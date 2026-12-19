@@ -365,10 +365,26 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
   METHOD get_current_transport_request.
 
-    DATA lt_rng_pgmid TYPE RANGE OF e071-pgmid.
+    DATA: lt_rng_pgmid  TYPE RANGE OF e071-pgmid,
+          lt_rng_object TYPE RANGE OF e071-object.
 
-    IF i_pgmid IS SUPPLIED.
+    CLEAR e_transport_request.
+
+    IF i_pgmid IS NOT INITIAL.
       APPEND VALUE #( sign = 'I' option = 'EQ' low = i_pgmid ) TO lt_rng_pgmid.
+    ENDIF.
+
+    APPEND VALUE #( sign = 'I' option = 'EQ' low = i_object ) TO lt_rng_object.
+
+    " Changes to the source code only are recorded as LIMU REPS
+    IF i_object = 'PROG'.
+
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'REPS' ) TO lt_rng_object.
+
+      IF lt_rng_pgmid IS NOT INITIAL.
+        APPEND VALUE #( sign = 'I' option = 'EQ' low = 'LIMU' ) TO lt_rng_pgmid.
+      ENDIF.
+
     ENDIF.
 
     " Get current transport request from task assignment
@@ -379,7 +395,7 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       INNER JOIN e070 AS c
       ON b~strkorr = c~trkorr
       WHERE a~pgmid IN @lt_rng_pgmid
-        AND a~object = @i_object
+        AND a~object IN @lt_rng_object
         AND a~obj_name = @i_object_name
         AND c~trstatus = 'D'
       INTO TABLE @DATA(lt_transport_request).
@@ -398,7 +414,7 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       INNER JOIN e070 AS b
       ON a~trkorr = b~trkorr
       WHERE a~pgmid IN @lt_rng_pgmid
-        AND a~object = @i_object
+        AND a~object IN @lt_rng_object
         AND a~obj_name = @i_object_name
         AND b~trstatus = 'D'
       INTO TABLE @lt_transport_request.

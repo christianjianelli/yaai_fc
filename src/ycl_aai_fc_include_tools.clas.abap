@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_include_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid  VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'PROG',
                mc_uri    TYPE string      VALUE '/sap/bc/adt/programs/includes'.
@@ -83,12 +81,28 @@ CLASS ycl_aai_fc_include_tools DEFINITION
 
     METHODS _get_source_code
       IMPORTING
-                i_include_name  TYPE yde_aai_fc_include_name
-      RETURNING VALUE(r_source) TYPE string.
+        i_include_name TYPE yde_aai_fc_include_name
+      EXPORTING
+        e_error        TYPE string
+        e_source       TYPE string.
+
+    METHODS _get_main_program
+      IMPORTING
+        i_include_name TYPE yde_aai_fc_include_name
+      EXPORTING
+        e_main_program TYPE progname
+        e_uri          TYPE string.
+
+    METHODS _get_error
+      IMPORTING
+                i_s_response   TYPE sadt_rest_response
+      RETURNING VALUE(r_error) TYPE string.
 
     METHODS _lock
       IMPORTING
-        i_include_name TYPE yde_aai_fc_include_name.
+        i_include_name TYPE yde_aai_fc_include_name
+      EXPORTING
+        e_error        TYPE string.
 
     METHODS _unlock
       IMPORTING
@@ -105,27 +119,6 @@ CLASS ycl_aai_fc_include_tools DEFINITION
       EXPORTING
         et_check_run_reports TYPE if_adt_check_run_response=>gty_check_run_reports.
 
-    METHODS _get_line_and_column_from_uri
-      IMPORTING
-        i_uri    TYPE csequence
-      EXPORTING
-        e_line   TYPE i
-        e_column TYPE i.
-
-    METHODS _syntax_check_old
-      IMPORTING
-                i_include_name    TYPE yde_aai_fc_include_name
-      RETURNING VALUE(r_response) TYPE string.
-
-    METHODS _calculate_start_end
-      IMPORTING
-        i_cursor_line TYPE i
-        i_lines       TYPE i
-        i_max_lines   TYPE i DEFAULT 10
-      EXPORTING
-        e_start_line  TYPE i
-        e_end_line    TYPE i.
-
 ENDCLASS.
 
 
@@ -133,11 +126,6 @@ ENDCLASS.
 CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
   METHOD read.
-
-    DATA: lt_source        TYPE ty_string_t,
-          lt_main_programs TYPE STANDARD TABLE OF programm.
-
-    DATA l_source TYPE string.
 
     DATA(l_include_name) = i_include_name.
 
@@ -156,8 +144,33 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    "Includes have the same object type as programs (R3TR PROG)
+    SELECT SINGLE @abap_true
+      FROM progdir
+      WHERE name = @l_include_name
+        AND subc = 'I'
+      INTO @DATA(l_is_include).
+
+    IF sy-subrc <> 0.
+      r_response = |{ l_include_name } is a program, not an include. Use the program tools instead (e.g. read_program).|.
+      RETURN.
+    ENDIF.
+
     IF me->_is_authorized( l_include_name ) = abap_false.
-      r_response = |No authorization to read the include { i_include_name } source code.|.
+      r_response = |No authorization to read the include { l_include_name } source code.|.
+      RETURN.
+    ENDIF.
+
+    me->_get_source_code(
+      EXPORTING
+        i_include_name = l_include_name
+      IMPORTING
+        e_error        = DATA(l_error)
+        e_source       = DATA(l_source)
+    ).
+
+    IF l_error IS NOT INITIAL.
+      r_response = |The source code of include { l_include_name } could not be read. { l_error }|.
       RETURN.
     ENDIF.
 
@@ -167,8 +180,6 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         e_s_incl_data  = DATA(ls_incl_data)
     ).
-
-    l_source = me->_get_source_code( i_include_name = l_include_name ).
 
     r_response = |Include: { l_include_name }|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Description: { ls_incl_data-description }|.
@@ -195,15 +206,21 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_package = condense( to_upper( l_package ) ).
 
-    SELECT a~pgmid, a~object, a~obj_name, a~devclass, a~masterlang
-      FROM tadir AS a INNER JOIN trdir AS b
-      ON a~obj_name = b~name
+    "Includes have the same object type as programs (R3TR PROG)
+    SELECT a~obj_name, b~text
+      FROM tadir AS a LEFT OUTER JOIN trdirt AS b
+      ON b~name = a~obj_name
+      AND b~sprsl = @sy-langu
       WHERE a~pgmid = @mc_pgmid
         AND a~object = @mc_object
         AND a~devclass = @l_package
         AND a~delflag <> @abap_true
-        AND b~subc = 'I'
-      INTO TABLE @DATA(lt_tadir).                       "#EC CI_GENBUFF #EC CI_BUFFJOIN
+        AND EXISTS ( SELECT name
+                           FROM progdir
+                           WHERE name = a~obj_name
+                             AND subc = 'I' )
+      ORDER BY a~obj_name
+      INTO TABLE @DATA(lt_includes).                    "#EC CI_GENBUFF #EC CI_BUFFJOIN
 
     IF sy-subrc <> 0.
       r_response = |No include found in package { l_package }.|.
@@ -214,43 +231,27 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_short_description = |*{ i_short_description }*|.
 
-    LOOP AT lt_tadir ASSIGNING FIELD-SYMBOL(<ls_tadir>).
+    LOOP AT lt_includes ASSIGNING FIELD-SYMBOL(<ls_include>).
 
-      IF l_include IS NOT INITIAL.
+      IF i_include_name IS NOT INITIAL AND NOT <ls_include>-obj_name CP l_include.
+        CONTINUE.
+      ENDIF.
 
-        IF NOT <ls_tadir>-obj_name CP l_include.
-          CONTINUE.
-        ENDIF.
-
+      IF i_short_description IS NOT INITIAL AND NOT <ls_include>-text CP l_short_description.
+        CONTINUE.
       ENDIF.
 
       IF r_response IS NOT INITIAL.
         r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
       ENDIF.
 
-      SELECT SINGLE name, sprsl, text
-        FROM trdirt
-        INTO @DATA(ls_trdirt)
-        WHERE name = @<ls_tadir>-obj_name
-          AND sprsl = @sy-langu.
-
-      IF i_short_description IS NOT INITIAL.
-
-        IF NOT ls_trdirt-text CP l_short_description.
-          CONTINUE.
-        ENDIF.
-
-      ENDIF.
-
-      r_response = |{ r_response }Include: { <ls_tadir>-obj_name }{ cl_abap_char_utilities=>newline }|.
-      r_response = |{ r_response }Description: { ls_trdirt-text }{ cl_abap_char_utilities=>newline }|.
-
-      CLEAR ls_trdirt.
+      r_response = |{ r_response }Include: { <ls_include>-obj_name }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }Description: { <ls_include>-text }{ cl_abap_char_utilities=>newline }|.
 
     ENDLOOP.
 
     IF r_response IS INITIAL.
-      r_response = |No include found in package { l_package }.|.
+      r_response = |No include matching the search criteria found in package { l_package }.|.
     ENDIF.
 
   ENDMETHOD.
@@ -259,10 +260,29 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     DATA: ls_request   TYPE sadt_rest_request,
           ls_response  TYPE sadt_rest_response,
-          ls_incl_data TYPE cl_sedi_adt_res_source=>ty_prog_data,
-          ls_exc_data  TYPE sadt_exception.
+          ls_incl_data TYPE cl_sedi_adt_res_source=>ty_prog_data.
 
-    DATA l_langu TYPE t002-laiso.
+    DATA(l_include_name) = i_include_name.
+
+    l_include_name = to_upper( condense( l_include_name ) ).
+
+    IF l_include_name IS INITIAL.
+      r_response = |The include was not created. The include name is missing.|.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE @abap_true
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_include_name
+        AND delflag <> @abap_true
+      INTO @DATA(l_exists).
+
+    IF sy-subrc = 0.
+      r_response = |Include { l_include_name } already exists.|.
+      RETURN.
+    ENDIF.
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
@@ -277,25 +297,12 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     ls_incl_data-description = i_short_description.
     ls_incl_data-language = sy-langu.
-    ls_incl_data-name = to_upper( condense( i_include_name ) ).
+    ls_incl_data-name = l_include_name.
     ls_incl_data-type = cl_sedi_adt_res_source=>co_wb_type_include.
     ls_incl_data-responsible = sy-uname.
     ls_incl_data-master_system = sy-sysid.
     ls_incl_data-master_language = sy-langu.
     ls_incl_data-package_ref-name = to_upper( condense( i_package ) ).
-
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @ls_incl_data-name
-        AND delflag <> @abap_true
-      INTO @DATA(ls_tadir).
-
-    IF sy-subrc = 0.
-      r_response = |Include { i_include_name } already exists.|.
-      RETURN.
-    ENDIF.
 
     TRY.
 
@@ -307,7 +314,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
       CATCH cx_transformation_error.
 
-        r_response = |An error occured while creating the include { i_include_name }.|.
+        r_response = |An error occurred while creating the include { l_include_name }.|.
 
         RETURN.
     ENDTRY.
@@ -318,41 +325,21 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    DATA(l_error) = me->_get_error( ls_response ).
 
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-
-      r_response = ls_exc_data-message.
-
+    IF l_error IS NOT INITIAL.
+      r_response = |Include { l_include_name } was not created. { l_error }|.
       RETURN.
-
     ENDIF.
 
-    r_response = |Include { i_include_name } created successfully!|.
+    r_response = |Include { l_include_name } created successfully!|.
 
   ENDMETHOD.
 
   METHOD update.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_response TYPE sadt_rest_response.
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
@@ -360,7 +347,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     l_include_name =  to_upper( condense( l_include_name ) ).
 
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
+    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang, genflag
       FROM tadir
       WHERE pgmid = @mc_pgmid
         AND object = @mc_object
@@ -373,10 +360,30 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    me->_lock( l_include_name ).
+    IF ls_tadir-genflag IS NOT INITIAL.
+      r_response = |Include { l_include_name } was not updated. Generated includes are not supported. Update must be done manually by the ABAP developer.|.
+      RETURN.
+    ENDIF.
+
+    IF i_source IS INITIAL.
+      r_response = |Include { l_include_name } was not updated. The source code is empty.|.
+      RETURN.
+    ENDIF.
+
+    me->_lock(
+      EXPORTING
+        i_include_name = l_include_name
+      IMPORTING
+        e_error        = DATA(l_lock_error)
+    ).
+
+    IF l_lock_error IS NOT INITIAL.
+      r_response = |Include { l_include_name } was not updated. { l_lock_error }|.
+      RETURN.
+    ENDIF.
 
     ls_request-request_line-method = 'PUT'.
-    ls_request-request_line-uri = |{ mc_uri }/{ l_include_name }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
+    ls_request-request_line-uri = |{ mc_uri }/{ cl_http_utility=>escape_url( to_lower( l_include_name ) ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -393,27 +400,13 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    DATA(l_error) = me->_get_error( ls_response ).
 
-      TRY.
+    IF l_error IS NOT INITIAL.
 
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+      me->_unlock( l_include_name ).
 
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-
-      me->_unlock( i_include_name ).
-
-      r_response = ls_exc_data-message.
+      r_response = |Include { l_include_name } was not updated. { l_error }|.
 
       RETURN.
 
@@ -423,32 +416,33 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
       me->_get_properties(
         EXPORTING
-          i_include_name = i_include_name
+          i_include_name  = l_include_name
         IMPORTING
-          e_s_incl_data  = DATA(ls_incl_data)
+          e_error_message = DATA(l_error_description)
+          e_s_incl_data   = DATA(ls_incl_data)
       ).
 
-      ls_incl_data-description = i_short_description.
+      "Without the current properties, the update would overwrite them with initial values
+      IF l_error_description IS INITIAL.
 
-      me->_set_properties(
-        EXPORTING
-          i_include_name      = i_include_name
-          i_transport_request = i_transport_request
-          i_s_incl_data       = ls_incl_data
-        IMPORTING
-          e_error_description = DATA(l_error_description)
-          e_success           = DATA(l_properties_updated)
-      ).
+        ls_incl_data-description = i_short_description.
 
-      IF l_properties_updated = abap_false.
+        me->_set_properties(
+          EXPORTING
+            i_include_name      = l_include_name
+            i_transport_request = i_transport_request
+            i_s_incl_data       = ls_incl_data
+          IMPORTING
+            e_error_description = l_error_description
+        ).
 
-        r_response = |Include { i_include_name } source code updated but the description was not.|.
+      ENDIF.
 
-        IF l_error_description IS NOT INITIAL.
-          r_response = |{ r_response }Error: { l_error_description }|.
-        ENDIF.
+      IF l_error_description IS NOT INITIAL.
 
-        me->_unlock( i_include_name ).
+        me->_unlock( l_include_name ).
+
+        r_response = |Include { l_include_name } source code updated but the description was not. Error: { l_error_description }|.
 
         RETURN.
 
@@ -456,9 +450,9 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     ENDIF.
 
-    me->_unlock( i_include_name ).
+    me->_unlock( l_include_name ).
 
-    r_response = |Include { i_include_name } updated successfully!|.
+    r_response = |Include { l_include_name } updated successfully!|.
 
   ENDMETHOD.
 
@@ -473,6 +467,39 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     FREE me->_t_check_run_reports.
 
+    DATA(l_include_name) = i_include_name.
+
+    l_include_name = to_upper( condense( l_include_name ) ).
+
+    SELECT SINGLE @abap_true
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_include_name
+        AND delflag <> @abap_true
+      INTO @DATA(l_exists).
+
+    IF sy-subrc <> 0.
+      r_response = |Include { l_include_name } not found.|.
+      RETURN.
+    ENDIF.
+
+    "Includes can only be checked in the context of a main program
+    me->_get_main_program(
+      EXPORTING
+        i_include_name = l_include_name
+      IMPORTING
+        e_main_program = DATA(l_main_program)
+        e_uri          = DATA(l_main_program_uri)
+    ).
+
+    IF l_main_program_uri IS INITIAL.
+      r_response = |The syntax check of include { l_include_name } could not be executed. SAP did not find a main program that uses it.|.
+      RETURN.
+    ENDIF.
+
+    DATA(l_include_uri) = |{ mc_uri }/{ cl_http_utility=>escape_url( to_lower( l_include_name ) ) }|.
+
     ls_request-request_line-method = 'POST'.
     ls_request-request_line-uri = '/sap/bc/adt/checkruns?reporters=abapCheckRun'.
     ls_request-request_line-version = 'HTTP/1.1'.
@@ -482,24 +509,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
                                         ( name = 'Content-Type'
                                           value = 'application/vnd.sap.adt.checkobjects+xml' )   ).
 
-    DATA(l_include_name) = i_include_name.
-
-    l_include_name = to_lower( condense( l_include_name ) ).
-
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND obj_name = @l_include_name
-        AND delflag <> @abap_true
-      INTO @DATA(ls_tadir).
-
-    IF sy-subrc <> 0.
-      r_response = |Include { l_include_name } not found.|.
-      RETURN.
-    ENDIF.
-
-    lt_checkrun_objects = VALUE #( ( object_reference-uri = |{ mc_uri }/{ l_include_name }|
+    lt_checkrun_objects = VALUE #( ( object_reference-uri = |{ l_include_uri }?context={ cl_http_utility=>escape_url( l_main_program_uri ) }|
                                      version = 'inactive' ) ).
 
     TRY.
@@ -511,6 +521,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
             ls_request-message_body.
 
       CATCH cx_transformation_error.
+        r_response = |The syntax check of include { l_include_name } could not be executed.|.
         RETURN.
     ENDTRY.
 
@@ -520,7 +531,10 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    DATA(l_message_body) = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
+    IF condense( ls_response-status_line-status_code ) <> '200'.
+      r_response = |The syntax check of include { l_include_name } could not be executed: { ls_response-status_line-status_code } { ls_response-status_line-reason_phrase }|.
+      RETURN.
+    ENDIF.
 
     me->_deserialize_check_run_reports(
       EXPORTING
@@ -528,6 +542,17 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         et_check_run_reports = me->_t_check_run_reports
     ).
+
+    IF me->_t_check_run_reports IS INITIAL.
+      r_response = |The syntax check of include { l_include_name } returned no report. The result is unknown.|.
+      RETURN.
+    ENDIF.
+
+    LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_report>)
+      WHERE status <> if_adt_check_run_response=>c_s_check_run_status-processed.
+      r_response = |The syntax check of include { l_include_name } was not processed: { <ls_report>-status_text }|.
+      RETURN.
+    ENDLOOP.
 
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
 
@@ -541,7 +566,18 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
         ENDIF.
 
-        r_response = |{ r_response }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
+        DATA(l_severity) = SWITCH string( <ls_result>-type
+                                          WHEN 'W' THEN `Warning: `
+                                          WHEN 'I' THEN `Info: `
+                                          WHEN 'S' THEN `Info: `
+                                          ELSE `Error: ` ).
+
+        r_response = |{ r_response }{ l_severity }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
+
+        "The whole main program is checked, so that messages can refer to other objects
+        IF to_lower( <ls_result>-uri ) NS to_lower( l_include_uri ).
+          r_response = |{ r_response }Object: { substring_before( val = |{ <ls_result>-uri }#| sub = '#' ) }{ cl_abap_char_utilities=>newline }|.
+        ENDIF.
 
         IF l_line IS NOT INITIAL.
 
@@ -553,97 +589,15 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
         ENDIF.
 
+        CLEAR: l_line, l_column.
+
       ENDLOOP.
 
     ENDLOOP.
 
     IF r_response IS INITIAL.
-      r_response = |The program { i_include_name } has no syntax errors.|.
-      RETURN.
+      r_response = |The include { l_include_name } has no syntax errors (checked with main program { l_main_program }).|.
     ENDIF.
-
-    DATA(l_syntax_errors_found) = |The program { i_include_name } has syntax errors.|.
-
-    r_response = l_syntax_errors_found &&
-                 cl_abap_char_utilities=>newline &&
-                 cl_abap_char_utilities=>newline &&
-                 r_response.
-
-  ENDMETHOD.
-
-  METHOD _syntax_check_old.
-
-*    DATA lt_source TYPE ty_string_t.
-*
-*    DATA lt_errors TYPE STANDARD TABLE OF rslinlmsg.
-*
-*    DATA: l_source        TYPE string,
-*          l_error_message TYPE c LENGTH 200,
-*          l_error_include TYPE sy-repid,
-*          l_error_line    TYPE sy-subrc,
-*          l_error_offset  TYPE sy-tabix,
-*          l_error_subrc   TYPE sy-subrc.
-*
-*    DATA(l_include_name) = i_include_name.
-*
-*    l_include_name = to_upper( condense( l_include_name ) ).
-*
-*    IF me->_is_authorized( l_include_name ) = abap_false.
-*      r_response = |No authorization to read the program { i_include_name } source code.|.
-*      RETURN.
-*    ENDIF.
-*
-*    READ REPORT l_include_name INTO lt_source STATE 'I'. "Inactive version
-*
-*    IF lt_source IS INITIAL.
-*      READ REPORT l_include_name INTO lt_source. "Active version
-*    ENDIF.
-*
-*    CALL FUNCTION 'EDITOR_SYNTAX_CHECK'
-*      EXPORTING
-*        i_program       = l_include_name
-*      IMPORTING
-*        o_error_include = l_error_include
-*        o_error_line    = l_error_line
-*        o_error_message = l_error_message
-*        o_error_offset  = l_error_offset
-*        o_error_subrc   = l_error_subrc
-*      TABLES
-*        i_source        = lt_source
-*        o_error_tab     = lt_errors.
-*
-*    IF l_error_subrc <> 0.
-*
-*      l_error_line = l_error_line - 2.
-*
-*      r_response = |Syntax error found{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-*      r_response = |{ r_response }Program: { i_include_name }{ cl_abap_char_utilities=>newline }|.
-*      r_response = |{ r_response }Reported line: { l_error_line }{ cl_abap_char_utilities=>newline }|.
-*      r_response = |{ r_response }Error message: { cl_abap_char_utilities=>newline }{ l_error_message }{ cl_abap_char_utilities=>newline }|.
-*
-*      me->_calculate_start_end(
-*        EXPORTING
-*          i_cursor_line = l_error_line
-*          i_lines       = lines( lt_source )
-*        IMPORTING
-*          e_start_line  = DATA(l_start_line)
-*          e_end_line    = DATA(l_end_line)
-*      ).
-*
-*      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Code context:{ cl_abap_char_utilities=>newline }|.
-*
-*      LOOP AT lt_source FROM l_start_line TO l_end_line
-*        ASSIGNING FIELD-SYMBOL(<l_line>).
-*
-*        r_response = |{ r_response }{ sy-tabix }:{ <l_line> }{ cl_abap_char_utilities=>newline }|.
-*
-*      ENDLOOP.
-*
-*    ELSE.
-*
-*      r_response = |No errors found in program { i_include_name }|.
-*
-*    ENDIF.
 
   ENDMETHOD.
 
@@ -682,17 +636,14 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
   METHOD _get_properties.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
+          ls_response TYPE sadt_rest_response.
 
-    DATA l_langu TYPE t002-laiso.
-
-    CLEAR e_s_incl_data.
+    CLEAR: e_s_incl_data, e_error_message.
 
     DATA(l_include_name) = to_lower( condense( i_include_name ) ).
 
     ls_request-request_line-method = 'GET'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_include_name }|.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -704,7 +655,9 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS INITIAL.
+    e_error_message = me->_get_error( ls_response ).
+
+    IF e_error_message IS NOT INITIAL.
       RETURN.
     ENDIF.
 
@@ -714,38 +667,17 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
           SOURCE XML ls_response-message_body
           RESULT incl_data = e_s_incl_data.
 
-      CATCH cx_transformation_error ##NO_HANDLER.
+      CATCH cx_transformation_error INTO DATA(lo_ex).
+        CLEAR e_s_incl_data.
+        e_error_message = lo_ex->get_text( ).
     ENDTRY.
-
-    IF ls_response-message_body IS NOT INITIAL.
-
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-      e_error_message = ls_exc_data-message.
-    ENDIF.
 
   ENDMETHOD.
 
   METHOD _set_properties.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_response TYPE sadt_rest_response.
 
     CLEAR: e_error_description,
            e_success.
@@ -754,7 +686,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
     ls_request-request_line-method = 'PUT'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_include_name }?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -769,7 +701,9 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
           SOURCE incl_data = i_s_incl_data
           RESULT XML ls_request-message_body.
 
-      CATCH cx_transformation_error ##NO_HANDLER.
+      CATCH cx_transformation_error INTO DATA(lo_ex).
+        e_error_description = lo_ex->get_text( ).
+        RETURN.
     ENDTRY.
 
     CALL FUNCTION 'SADT_REST_RFC_ENDPOINT'
@@ -778,31 +712,9 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS INITIAL.
+    e_error_description = me->_get_error( ls_response ).
 
-      e_success = abap_true.
-
-      RETURN.
-
-    ELSE.
-
-      e_success = abap_false.
-
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-          e_error_description = ls_exc_data-message.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
+    e_success = xsdbool( e_error_description IS INITIAL ).
 
   ENDMETHOD.
 
@@ -811,10 +723,12 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     DATA: ls_request  TYPE sadt_rest_request,
           ls_response TYPE sadt_rest_response.
 
+    CLEAR: e_error, e_source.
+
     DATA(l_include_name) = to_lower( condense( i_include_name ) ).
 
     ls_request-request_line-method = 'GET'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_include_name }/source/main|.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }/source/main|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -826,7 +740,13 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    r_source = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
+    e_error = me->_get_error( ls_response ).
+
+    IF e_error IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
+    e_source = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
 
   ENDMETHOD.
 
@@ -850,24 +770,36 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       INTO @DATA(ls_tadir).
 
     IF sy-subrc <> 0.
-      r_response = |Program { l_include_name } not found.|.
+      r_response = |Include { l_include_name } not found.|.
       RETURN.
     ENDIF.
 
     DATA(l_has_errors) = abap_false.
+    DATA(l_has_messages) = abap_false.
 
-    r_response = me->check_syntax( l_include_name ).
+    DATA(l_check_response) = me->check_syntax( l_include_name ).
 
+    IF me->_t_check_run_reports IS INITIAL.
+      l_has_messages = abap_true. "The check could not be executed
+    ENDIF.
+
+    "Only errors prevent the activation. Warnings are returned together with the result
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
-      IF <ls_check_run_report>-results IS NOT INITIAL.
-        l_has_errors = abap_true.
-        EXIT.
-      ENDIF.
+
+      LOOP AT <ls_check_run_report>-results ASSIGNING FIELD-SYMBOL(<ls_result>).
+
+        l_has_messages = abap_true.
+
+        IF <ls_result>-type CA 'AEX'.
+          l_has_errors = abap_true.
+        ENDIF.
+
+      ENDLOOP.
+
     ENDLOOP.
 
     IF l_has_errors = abap_true.
-      DATA(l_response) = |Error(s) found while activating the program { l_include_name }.{ cl_abap_char_utilities=>newline }|.
-      r_response = l_response && r_response.
+      r_response = |Error(s) found while activating the include { l_include_name }.{ cl_abap_char_utilities=>newline }{ l_check_response }|.
       RETURN.
     ENDIF.
 
@@ -894,7 +826,25 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     IF sy-subrc <> 0.
       " Handle activation error
-      r_response = |Error while activating the program { l_include_name }.|.
+      r_response = |Error while activating the include { l_include_name }.|.
+      RETURN.
+    ENDIF.
+
+    IF me->_is_active( l_include_name ) = abap_true.
+
+      r_response = |Include { l_include_name } activated.|.
+
+      IF l_has_messages = abap_true.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_check_response }|.
+      ENDIF.
+
+      RETURN.
+
+    ENDIF.
+
+    r_response = |Include { l_include_name } was not activated.{ cl_abap_char_utilities=>newline }|.
+
+    IF lo_checklist IS NOT BOUND.
       RETURN.
     ENDIF.
 
@@ -904,10 +854,6 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     ).
 
     LOOP AT lt_errors ASSIGNING FIELD-SYMBOL(<ls_error>).
-
-      IF sy-tabix = 1.
-        r_response = |Error(s) while activating the program { l_include_name }.{ cl_abap_char_utilities=>newline }|.
-      ENDIF.
 
       MESSAGE ID <ls_error>-message-msgid
         TYPE <ls_error>-message-msgty
@@ -922,12 +868,6 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
 
     ENDLOOP.
 
-    IF me->_is_active( l_include_name ) = abap_true.
-
-      r_response = |Program { l_include_name } activated.|.
-
-    ENDIF.
-
   ENDMETHOD.
 
   METHOD _lock.
@@ -936,10 +876,12 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
           ls_response    TYPE sadt_rest_response,
           ls_lock_result TYPE sadt_object_lock_result2.
 
+    CLEAR: e_error, me->_lock_handle.
+
     DATA(l_include_name) = to_lower( condense( i_include_name ) ).
 
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_include_name }?_action=LOCK&accessMode=MODIFY|.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }?_action=LOCK&accessMode=MODIFY|.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -951,17 +893,37 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
+    e_error = me->_get_error( ls_response ).
+
+    IF e_error IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
     TRY.
 
         CALL TRANSFORMATION sadt_id
           SOURCE XML ls_response-message_body
           RESULT data = ls_lock_result.
 
-      CATCH cx_transformation_error.
-        RETURN.
+      CATCH cx_transformation_error ##NO_HANDLER.
     ENDTRY.
 
+    IF ls_lock_result-lock_handle IS INITIAL.
+      e_error = |The include could not be locked.|.
+      RETURN.
+    ENDIF.
+
     me->_lock_handle = ls_lock_result-lock_handle.
+
+    IF ls_lock_result-modification_support = if_adt_lock_result=>co_mod_support_logged_only.
+
+      me->_unlock( i_include_name ).
+
+      CLEAR me->_lock_handle.
+
+      e_error = |Changing it would be a modification without the Modification Assistant.|.
+
+    ENDIF.
 
   ENDMETHOD.
 
@@ -973,7 +935,7 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
     DATA(l_include_name) = to_lower( condense( i_include_name ) ).
 
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_include_name }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( l_include_name ) }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
     CALL FUNCTION 'SADT_REST_RFC_ENDPOINT'
@@ -981,6 +943,79 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
         request  = ls_request
       IMPORTING
         response = ls_response.
+
+  ENDMETHOD.
+
+  METHOD _get_main_program.
+
+    DATA lt_main_programs TYPE STANDARD TABLE OF progname.
+
+    CLEAR: e_main_program, e_uri.
+
+    CALL FUNCTION 'RS_GET_MAINPROGRAMS'
+      EXPORTING
+        name         = i_include_name
+        dialog       = abap_false
+      TABLES
+        mainprograms = lt_main_programs
+      EXCEPTIONS
+        OTHERS       = 1.
+
+    IF sy-subrc <> 0.
+      RETURN.
+    ENDIF.
+
+    SORT lt_main_programs.
+
+    LOOP AT lt_main_programs ASSIGNING FIELD-SYMBOL(<l_main_program>).
+
+      TRY.
+
+          e_uri = cl_adt_tools_core_factory=>get_instance( )->get_uri_mapper( )->map_include_to_objref( program = <l_main_program> )->ref_data-uri.
+
+        CATCH cx_adt_rest ##NO_HANDLER.
+      ENDTRY.
+
+      IF e_uri IS NOT INITIAL.
+        e_main_program = <l_main_program>.
+        RETURN.
+      ENDIF.
+
+    ENDLOOP.
+
+  ENDMETHOD.
+
+  METHOD _get_error.
+
+    DATA ls_exc_data TYPE sadt_exception.
+
+    DATA l_langu TYPE t002-laiso.
+
+    CLEAR r_error.
+
+    DATA(l_status_code) = condense( i_s_response-status_line-status_code ).
+
+    IF l_status_code CP '2*'. "200 OK, 201 Created, ...
+      RETURN.
+    ENDIF.
+
+    TRY.
+
+        SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+
+        CALL TRANSFORMATION sadt_exception
+          SOURCE XML i_s_response-message_body
+          RESULT exception_data = ls_exc_data
+                 langu          = l_langu.
+
+      CATCH cx_transformation_error ##NO_HANDLER.
+    ENDTRY.
+
+    IF ls_exc_data-message IS NOT INITIAL.
+      r_error = ls_exc_data-message.
+    ELSE.
+      r_error = |SAP returned { l_status_code } { i_s_response-status_line-reason_phrase }.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -995,36 +1030,6 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
       CATCH cx_transformation_error.
         RETURN.
     ENDTRY.
-
-  ENDMETHOD.
-
-  METHOD _get_line_and_column_from_uri.
-
-    DATA: l_line   TYPE string,
-          l_column TYPE string.
-
-    e_line = 0.
-    e_column = 0.
-
-    SPLIT i_uri AT '#start=' INTO TABLE DATA(lt_parts).
-
-    IF lines( lt_parts ) = 2.
-
-      SPLIT lt_parts[ 2 ] AT ',' INTO l_line l_column.
-
-      l_line = condense( l_line ).
-
-      l_column = condense( l_column ).
-
-      IF l_line CO '0123456789'.
-        e_line = l_line.
-      ENDIF.
-
-      IF l_column CO '0123456789'.
-        e_column = l_column.
-      ENDIF.
-
-    ENDIF.
 
   ENDMETHOD.
 
@@ -1049,112 +1054,6 @@ CLASS ycl_aai_fc_include_tools IMPLEMENTATION.
         p_xmsg                    = lt_messages.
 
     r_is_active = boolc( lt_messages IS INITIAL ).
-
-  ENDMETHOD.
-
-  METHOD _calculate_start_end.
-
-    " If the total number of lines is less than or equal to the max lines,
-    " the range is simply the entire file.
-    IF i_lines <= i_max_lines.
-      e_start_line = 1.
-      e_end_line = i_lines.
-      RETURN.
-    ENDIF.
-
-    " Calculate how many lines to take before and after the cursor.
-    " DIV performs integer division (it discards the remainder), which is
-    " equivalent to floor().
-    DATA(l_lines_before) = ( i_max_lines - 1 ) DIV 2.
-    DATA(l_lines_after)  = i_max_lines - 1 - l_lines_before.
-
-    " Calculate the initial ideal start and end lines.
-    DATA(l_start_line) = i_cursor_line - l_lines_before.
-    DATA(l_end_line)   = i_cursor_line + l_lines_after.
-
-    " Adjust the range if it goes out of the file's boundaries.
-    IF l_start_line < 1.
-      " CASE 1: Cursor is near the beginning of the file.
-      e_start_line = 1.
-      e_end_line = i_max_lines.
-    ELSEIF l_end_line > i_lines.
-      " CASE 2: Cursor is near the end of the file.
-      e_end_line = i_lines.
-      e_start_line = i_lines - i_max_lines + 1.
-    ELSE.
-      " CASE 3: The ideal range is valid and within boundaries.
-      e_start_line = l_start_line.
-      e_end_line = l_end_line.
-    ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-    DATA l_source   TYPE string.
-
-    DATA(l_read) = abap_true.
-    DATA(l_search) = abap_false.
-    DATA(l_check) = abap_false.
-    DATA(l_create) = abap_false.
-    DATA(l_update) = abap_false.
-    DATA(l_activate) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_read.
-
-        l_response = me->read(
-          EXPORTING
-            i_include_name = 'ZRXX_REPORT_TEMPLATE_C01'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-                       i_package           = '$TMP'
-*                       i_include_name      =
-*                       i_short_description =
-                     ).
-
-      WHEN l_check.
-
-        l_response = me->check_syntax(
-          EXPORTING
-            i_include_name = 'ZCHRJS00'
-        ).
-
-      WHEN l_create.
-
-        l_response = me->create( i_include_name      = 'ZTESTTOOL1_C01'
-                                 i_short_description = 'Test create include tool'
-                                 i_transport_request = 'NPLK900125'
-                                 i_package           = 'Z001'
-                               ).
-
-      WHEN l_update.
-
-        l_source = '*&---------------------------------------------------------------------*'.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }*& Include ztesttool1_c01|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }*&---------------------------------------------------------------------*|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }*&|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }*&---------------------------------------------------------------------*|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline } IF 1 = 3.{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }  ENDIF.|.
-
-        l_response = me->update( i_include_name      = 'ZTESTTOOL1_C01'
-                                 i_short_description = 'Test update include tool'
-                                 i_transport_request = 'NPLK900125'
-                                 i_source            = l_source
-                               ).
-
-      WHEN l_activate.
-
-        l_response = me->activate( 'ZTESTTOOL1_C01' ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 
