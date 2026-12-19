@@ -68,8 +68,15 @@ CLASS ycl_aai_fc_func_module_tools DEFINITION
 
     METHODS _get_source_code
       IMPORTING
-                i_function_module TYPE rs38l_fnam
-      RETURNING VALUE(r_source)   TYPE string.
+        i_function_module TYPE rs38l_fnam
+      EXPORTING
+        e_error           TYPE string
+        e_source          TYPE string.
+
+    METHODS _get_error
+      IMPORTING
+                i_s_response   TYPE sadt_rest_response
+      RETURNING VALUE(r_error) TYPE string.
 
     METHODS _get_properties
       IMPORTING
@@ -92,9 +99,16 @@ CLASS ycl_aai_fc_func_module_tools DEFINITION
                 i_function_module       TYPE rs38l_fnam
       RETURNING VALUE(r_function_group) TYPE rs38l_area.
 
+    METHODS _get_uri
+      IMPORTING
+                i_function_module TYPE rs38l_fnam
+      RETURNING VALUE(r_uri)      TYPE string.
+
     METHODS _lock
       IMPORTING
-        i_function_module TYPE rs38l_fnam.
+        i_function_module TYPE rs38l_fnam
+      EXPORTING
+        e_error           TYPE string.
 
     METHODS _unlock
       IMPORTING
@@ -104,6 +118,11 @@ CLASS ycl_aai_fc_func_module_tools DEFINITION
       IMPORTING
                 i_function_module  TYPE rs38l_fnam
       RETURNING VALUE(r_is_active) TYPE abap_bool.
+
+    METHODS _get_checklist_messages
+      IMPORTING
+                io_checklist      TYPE REF TO cl_wb_checklist
+      RETURNING VALUE(r_messages) TYPE string.
 
     METHODS _deserialize_check_run_reports
       IMPORTING
@@ -119,123 +138,66 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
   METHOD read.
 
-    TYPES: BEGIN OF ty_function,
-             funcname          TYPE rs38l_fnam,
-             global_flag       TYPE rs38l-global,
-             remote_call       TYPE rs38l-remote,
-             update_task       TYPE rs38l-utask,
-             short_text        TYPE tftit-stext,
-             rfcscope          TYPE c LENGTH 1,
-             rfcvers           TYPE c LENGTH 10,
-             import            TYPE STANDARD TABLE OF rsimp WITH DEFAULT KEY,
-             changing          TYPE STANDARD TABLE OF rscha WITH DEFAULT KEY,
-             export            TYPE STANDARD TABLE OF rsexp WITH DEFAULT KEY,
-             tables            TYPE STANDARD TABLE OF rstbl WITH DEFAULT KEY,
-             exception         TYPE STANDARD TABLE OF rsexc WITH DEFAULT KEY,
-             documentation     TYPE STANDARD TABLE OF rsfdo WITH DEFAULT KEY,
-             exception_classes TYPE abap_bool,
-           END OF ty_function.
+    DATA l_function_module TYPE rs38l_fnam.
 
-    DATA: lt_source     TYPE TABLE OF rssource,
-          lt_new_source TYPE rsfb_source.
+    l_function_module = to_upper( condense( i_function_module ) ).
 
-    DATA ls_function TYPE ty_function.
-
-    DATA l_source TYPE string.
-
-    DATA(l_function_module) = i_function_module.
-
-    l_function_module = condense( to_upper( i_function_module ) ).
-
-    IF me->_is_authorized( i_function_module ) = abap_false.
-      r_response = |No authorization to read the function module { i_function_module } source code.|.
-      RETURN.
-    ENDIF.
-
-    CALL FUNCTION 'RPY_FUNCTIONMODULE_READ_NEW'
-      EXPORTING
-        functionname       = l_function_module
-      IMPORTING
-        global_flag        = ls_function-global_flag
-        remote_call        = ls_function-remote_call
-        update_task        = ls_function-update_task
-        short_text         = ls_function-short_text
-      TABLES
-        import_parameter   = ls_function-import
-        changing_parameter = ls_function-changing
-        export_parameter   = ls_function-export
-        tables_parameter   = ls_function-tables
-        exception_list     = ls_function-exception
-        documentation      = ls_function-documentation
-        source             = lt_source
-      CHANGING
-        new_source         = lt_new_source
-      EXCEPTIONS
-        error_message      = 1
-        function_not_found = 2
-        invalid_name       = 3
-        OTHERS             = 4.
+    SELECT SINGLE funcname, fmode, utask
+      FROM tfdir
+      WHERE funcname = @l_function_module
+      INTO @DATA(ls_tfdir).
 
     IF sy-subrc <> 0.
-      r_response = |Function module { i_function_module } not found.|.
+      r_response = |Function Module { l_function_module } not found.|.
       RETURN.
     ENDIF.
 
-
-    IF lt_new_source[] IS NOT INITIAL.
-
-      LOOP AT lt_new_source ASSIGNING FIELD-SYMBOL(<l_new_source>).
-
-        IF l_source IS INITIAL.
-          l_source = <l_new_source> && cl_abap_char_utilities=>newline.
-        ELSE.
-          l_source = l_source  && <l_new_source> && cl_abap_char_utilities=>newline.
-        ENDIF.
-
-      ENDLOOP.
-
-    ELSE.
-
-      LOOP AT lt_source ASSIGNING FIELD-SYMBOL(<ls_source>).
-
-        IF l_source IS INITIAL.
-          l_source = <ls_source>-line && cl_abap_char_utilities=>newline.
-        ELSE.
-          l_source = l_source  && <ls_source>-line && cl_abap_char_utilities=>newline.
-        ENDIF.
-
-      ENDLOOP.
-
+    IF me->_is_authorized( l_function_module ) = abap_false.
+      r_response = |No authorization to read the function module { l_function_module } source code.|.
+      RETURN.
     ENDIF.
 
-    r_response = | - **Function Module**: { l_function_module }{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
+    "The source code is returned in the format expected by the update, including the inactive changes
+    me->_get_source_code(
+      EXPORTING
+        i_function_module = l_function_module
+      IMPORTING
+        e_error           = DATA(l_error)
+        e_source          = DATA(l_source)
+    ).
 
-    IF ls_function-remote_call IS INITIAL AND ls_function-update_task IS INITIAL.
-
-      r_response = |{ r_response } - **Type**: Regular Function Module{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-
-    ELSEIF ls_function-remote_call IS NOT INITIAL.
-
-      r_response = |{ r_response } - **Type**: Remote-Enabled Module (RFC){ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-
-    ELSEIF ls_function-update_task IS NOT INITIAL.
-
-      r_response = |{ r_response } - **Type**: Update Module{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-
+    IF l_error IS NOT INITIAL.
+      r_response = |The source code of function module { l_function_module } could not be read. { l_error }|.
+      RETURN.
     ENDIF.
 
-    r_response = |{ r_response } - **Short text**: { ls_function-short_text }{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
+    SELECT spras, stext
+      FROM tftit
+      WHERE funcname = @l_function_module
+      INTO TABLE @DATA(lt_tftit).
 
+    DATA(l_description) = VALUE #( lt_tftit[ spras = sy-langu ]-stext DEFAULT VALUE #( lt_tftit[ 1 ]-stext OPTIONAL ) ).
+
+    DATA(l_type) = COND string( WHEN ls_tfdir-fmode IS NOT INITIAL THEN `Remote-Enabled Module (RFC)`
+                                WHEN ls_tfdir-utask IS NOT INITIAL THEN `Update Module`
+                                ELSE `Regular Function Module` ).
+
+    r_response = |Function Module: { l_function_module }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Description: { l_description }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Function Group: { me->_get_function_group( l_function_module ) }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Type: { l_type }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
     r_response = |{ r_response }{ cl_abap_char_utilities=>newline }```abap|.
-
-    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_source }```|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_source }|.
+    r_response = |{ r_response }{ cl_abap_char_utilities=>newline }```|.
 
   ENDMETHOD.
 
   METHOD search.
 
-    DATA: l_function_module   TYPE string,
-          l_short_description TYPE string.
+    DATA: l_name              TYPE string,
+          l_short_description TYPE string,
+          l_description       TYPE string.
 
     CLEAR r_response.
 
@@ -243,101 +205,60 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     l_package = condense( to_upper( l_package ) ).
 
-    SELECT pgmid, object, obj_name, devclass, masterlang
-      FROM tadir
-      WHERE pgmid = @mc_pgmid
-        AND object = @mc_object
-        AND devclass = @l_package
-        AND delflag <> @abap_true
-      INTO TABLE @DATA(lt_tadir).                       "#EC CI_GENBUFF
+    SELECT b~funcname AS name, b~area
+      FROM tadir AS a INNER JOIN enlfdir AS b
+      ON b~area = a~obj_name
+      WHERE a~pgmid = @mc_pgmid
+        AND a~object = @mc_object
+        AND a~devclass = @l_package
+        AND a~delflag <> @abap_true
+      ORDER BY b~area, b~funcname
+      INTO TABLE @DATA(lt_objects).                     "#EC CI_GENBUFF #EC CI_BUFFJOIN
 
     IF sy-subrc <> 0.
-      " No function group found in the package, so no function modules either.
       r_response = |No function module found in package { l_package }.|.
       RETURN.
     ENDIF.
 
-    LOOP AT lt_tadir ASSIGNING FIELD-SYMBOL(<ls_tadir>).
-      <ls_tadir>-obj_name = 'SAPL' && <ls_tadir>-obj_name.
-    ENDLOOP.
+    SELECT funcname AS name, spras, stext AS text
+      FROM tftit
+      FOR ALL ENTRIES IN @lt_objects
+      WHERE funcname = @lt_objects-name
+      INTO TABLE @DATA(lt_texts).                       "#EC CI_GENBUFF
 
-    SELECT funcname, pname
-      FROM tfdir
-      FOR ALL ENTRIES IN @lt_tadir
-      WHERE pname = @lt_tadir-obj_name
-      INTO TABLE @DATA(lt_tfdir).                       "#EC CI_GENBUFF
+    SORT lt_texts BY name spras.
 
-    IF sy-subrc <> 0.
-      " No function modules found in the function groups
-      r_response = |No function module found in package { l_package }.|.
-      RETURN.
-    ENDIF.
+    l_name = |*{ condense( i_function_module ) }*|.
 
-    SORT lt_tfdir BY pname.
+    l_short_description = |*{ condense( i_short_description ) }*|.
 
-    IF lt_tfdir IS NOT INITIAL.
+    LOOP AT lt_objects ASSIGNING FIELD-SYMBOL(<ls_object>).
 
-      SELECT spras, funcname, stext
-        FROM tftit
-        FOR ALL ENTRIES IN @lt_tfdir
-        WHERE spras = @sy-langu
-          AND funcname = @lt_tfdir-funcname
-        ORDER BY PRIMARY KEY
-        INTO TABLE @DATA(lt_tftit).
-
-    ENDIF.
-
-    l_function_module = |*{ i_function_module }*|.
-
-    l_short_description = |*{ i_short_description }*|.
-
-    LOOP AT lt_tadir ASSIGNING <ls_tadir>.
-
-      READ TABLE lt_tfdir TRANSPORTING NO FIELDS
-        WITH KEY pname = <ls_tadir>-obj_name
-        BINARY SEARCH.
-
-      IF sy-subrc <> 0.
+      IF i_function_module IS NOT INITIAL AND NOT <ls_object>-name CP l_name.
         CONTINUE.
       ENDIF.
 
-      DATA(l_tabix) = sy-tabix.
+      "Description in the logon language or, if there is none, in any other language
+      l_description = VALUE #( lt_texts[ name = <ls_object>-name spras = sy-langu ]-text
+                               DEFAULT VALUE #( lt_texts[ name = <ls_object>-name ]-text OPTIONAL ) ).
 
-      LOOP AT lt_tfdir ASSIGNING FIELD-SYMBOL(<ls_tfdir>) FROM l_tabix.
+      IF i_short_description IS NOT INITIAL AND NOT l_description CP l_short_description.
+        CONTINUE.
+      ENDIF.
 
-        IF <ls_tfdir>-pname <> <ls_tadir>-obj_name.
-          EXIT.
-        ENDIF.
+      IF r_response IS NOT INITIAL.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
 
-        IF r_response IS NOT INITIAL.
-          r_response = |{ r_response }{ cl_abap_char_utilities=>newline }|.
-        ENDIF.
-
-        r_response = |{ r_response }Function Module: { <ls_tfdir>-funcname }{ cl_abap_char_utilities=>newline }|.
-
-        READ TABLE lt_tftit ASSIGNING FIELD-SYMBOL(<ls_tftit>)
-          WITH KEY spras = sy-langu
-                   funcname =  <ls_tfdir>-funcname
-          BINARY SEARCH.
-
-        IF sy-subrc = 0.
-          r_response = |{ r_response }Description: { <ls_tftit>-stext }{ cl_abap_char_utilities=>newline }|.
-        ELSE.
-
-          SELECT spras, funcname, stext
-            FROM tftit
-            WHERE funcname = @<ls_tfdir>-funcname
-            INTO @DATA(ls_tftit)
-            UP TO 1 ROWS.                               "#EC CI_GENBUFF
-          ENDSELECT.
-
-          r_response = |{ r_response }Description: { ls_tftit-stext }{ cl_abap_char_utilities=>newline }|.
-
-        ENDIF.
-
-      ENDLOOP.
+      r_response = |{ r_response }Function Module: { <ls_object>-name }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }Description: { l_description }{ cl_abap_char_utilities=>newline }|.
+      r_response = |{ r_response }Function Group: { <ls_object>-area }{ cl_abap_char_utilities=>newline }|.
 
     ENDLOOP.
+
+    IF r_response IS INITIAL.
+      r_response = |No function module matching the search criteria found in package { l_package }.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -345,12 +266,48 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     DATA: ls_request   TYPE sadt_rest_request,
           ls_response  TYPE sadt_rest_response,
-          ls_func_data TYPE cl_fb_adt_res_func_base=>func_data_xml,
-          ls_exc_data  TYPE sadt_exception.
+          ls_func_data TYPE cl_fb_adt_res_func_base=>func_data_xml.
 
-    DATA l_langu TYPE t002-laiso.
+    DATA: l_function_module TYPE rs38l_fnam,
+          l_function_group  TYPE rs38l_area.
 
-    DATA(l_function_group) = to_lower( condense( i_function_group ) ).
+    l_function_module = to_upper( condense( i_function_module ) ).
+
+    l_function_group = to_upper( condense( i_function_group ) ).
+
+    IF l_function_module IS INITIAL.
+      r_response = |The function module was not created. The function module name is missing.|.
+      RETURN.
+    ENDIF.
+
+    "SAP does not validate the name in this request. Objects with invalid names would be created
+    IF NOT matches( val = l_function_module regex = '(/[A-Z0-9_]+/)?[A-Z0-9_]+' ).
+      r_response = |Function Module { l_function_module } was not created. The name is invalid. Only letters, digits, underscores and a namespace (/NAMESPACE/) are allowed.|.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE @abap_true
+      FROM tfdir
+      WHERE funcname = @l_function_module
+      INTO @DATA(l_exists).
+
+    IF sy-subrc = 0.
+      r_response = |Function Module { l_function_module } already exists in function group { me->_get_function_group( l_function_module ) }.|.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE @abap_true
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_function_group
+        AND delflag <> @abap_true
+      INTO @DATA(l_group_exists).
+
+    IF sy-subrc <> 0.
+      r_response = |Function Module { l_function_module } was not created. Function Group { l_function_group } not found.|.
+      RETURN.
+    ENDIF.
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
@@ -358,7 +315,7 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
     ls_request-request_line-uri = |{ mc_uri }?corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
 
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group.
+    REPLACE '&1' IN ls_request-request_line-uri WITH cl_http_utility=>escape_url( to_lower( l_function_group ) ).
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
                                           value = 'application/vnd.sap.adt.checkmessages+xml' )
@@ -367,12 +324,8 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     ls_func_data-description = i_short_description.
     ls_func_data-language = sy-langu.
-    ls_func_data-name = to_upper( condense( i_function_module ) ).
+    ls_func_data-name = l_function_module.
     ls_func_data-type = 'FUGR/FF' ##NO_TEXT.
-*    ls_func_data-responsible = sy-uname.
-*    ls_func_data-master_system = sy-sysid.
-*    ls_func_data-master_language = sy-langu.
-*    ls_func_data-package_ref-name = to_upper( condense( i_package ) ).
 
     TRY.
 
@@ -384,7 +337,7 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
       CATCH cx_transformation_error.
 
-        r_response = |An error occured while creating the function module { i_function_module }.|.
+        r_response = |An error occurred while creating the function module { l_function_module }.|.
 
         RETURN.
     ENDTRY.
@@ -395,67 +348,67 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    DATA(l_error) = me->_get_error( ls_response ).
 
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-
-      r_response = ls_exc_data-message.
-
+    IF l_error IS NOT INITIAL.
+      r_response = |Function Module { l_function_module } was not created. { l_error }|.
       RETURN.
-
     ENDIF.
 
-    r_response = |Function Module { i_function_module } created successfully!|.
+    r_response = |Function Module { l_function_module } created successfully!|.
 
   ENDMETHOD.
 
   METHOD update.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
+          ls_response TYPE sadt_rest_response.
 
-    DATA l_langu TYPE t002-laiso.
+    DATA l_function_module TYPE rs38l_fnam.
 
-    DATA(l_function_module) = to_upper( condense( i_function_module ) ).
-
-    SELECT SINGLE @abap_true
-      FROM tfdir
-      WHERE funcname = @l_function_module
-      INTO @DATA(l_exists).
-
-    IF sy-subrc <> 0.
-      r_response = |Function Module { i_function_module } not found.|.
-      RETURN.
-    ENDIF.
-
-    DATA(l_function_group) = me->_get_function_group( i_function_module ).
-
-    DATA(l_function_group_name) = to_lower( condense( l_function_group ) ).
+    l_function_module = to_upper( condense( i_function_module ) ).
 
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
-    me->_lock( i_function_module ).
+    DATA(l_function_group) = me->_get_function_group( l_function_module ).
+
+    IF l_function_group IS INITIAL.
+      r_response = |Function Module { l_function_module } not found.|.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE genflag
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_function_group
+      INTO @DATA(l_genflag).
+
+    IF l_genflag IS NOT INITIAL.
+      r_response = |Function Module { l_function_module } was not updated. Generated function groups are not supported. Update must be done manually by the ABAP developer.|.
+      RETURN.
+    ENDIF.
+
+    IF i_source IS INITIAL.
+      r_response = |Function Module { l_function_module } was not updated. The source code is empty.|.
+      RETURN.
+    ENDIF.
+
+    me->_lock(
+      EXPORTING
+        i_function_module = l_function_module
+      IMPORTING
+        e_error           = DATA(l_lock_error)
+    ).
+
+    IF l_lock_error IS NOT INITIAL.
+      r_response = |Function Module { l_function_module } was not updated. { l_lock_error }|.
+      RETURN.
+    ENDIF.
 
     ls_request-request_line-method = 'PUT'.
-    ls_request-request_line-uri = |{ mc_uri }/{ to_lower( l_function_module ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
+    ls_request-request_line-uri = |{ me->_get_uri( l_function_module ) }/source/main?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1'.
-
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group_name.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
                                           value = 'text/plain, application/vnd.sap.adt.checkmessages+xml' )
@@ -471,27 +424,13 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS NOT INITIAL.
+    DATA(l_error) = me->_get_error( ls_response ).
 
-      TRY.
+    IF l_error IS NOT INITIAL.
 
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+      me->_unlock( l_function_module ).
 
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-
-      me->_unlock( i_function_module ).
-
-      r_response = ls_exc_data-message.
+      r_response = |Function Module { l_function_module } was not updated. { l_error }|.
 
       RETURN.
 
@@ -501,32 +440,33 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
       me->_get_properties(
         EXPORTING
-          i_function_module = i_function_module
+          i_function_module = l_function_module
         IMPORTING
-          e_s_func_data = DATA(ls_func_data)
+          e_error_message   = DATA(l_error_description)
+          e_s_func_data     = DATA(ls_func_data)
       ).
 
-      ls_func_data-description = i_short_description.
+      "Without the current properties, the update would overwrite them with initial values
+      IF l_error_description IS INITIAL.
 
-      me->_set_properties(
-        EXPORTING
-          i_function_module = i_function_module
-          i_transport_request = i_transport_request
-          i_s_func_data       = ls_func_data
-        IMPORTING
-          e_error_description = DATA(l_error_description)
-          e_success           = DATA(l_properties_updated)
-      ).
+        ls_func_data-description = i_short_description.
 
-      IF l_properties_updated = abap_false.
+        me->_set_properties(
+          EXPORTING
+            i_function_module   = l_function_module
+            i_transport_request = i_transport_request
+            i_s_func_data       = ls_func_data
+          IMPORTING
+            e_error_description = l_error_description
+        ).
 
-        r_response = |Function Module { i_function_module } source code updated but the description was not.|.
+      ENDIF.
 
-        IF l_error_description IS NOT INITIAL.
-          r_response = |{ r_response }Error: { l_error_description }|.
-        ENDIF.
+      IF l_error_description IS NOT INITIAL.
 
-        me->_unlock( i_function_module ).
+        me->_unlock( l_function_module ).
+
+        r_response = |Function Module { l_function_module } source code updated but the description was not. Error: { l_error_description }|.
 
         RETURN.
 
@@ -534,9 +474,9 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     ENDIF.
 
-    me->_unlock( i_function_module ).
+    me->_unlock( l_function_module ).
 
-    r_response = |Function Module { i_function_module } updated successfully!|.
+    r_response = |Function Module { l_function_module } updated successfully!|.
 
   ENDMETHOD.
 
@@ -551,6 +491,19 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     FREE me->_t_check_run_reports.
 
+    DATA(l_function_module) = i_function_module.
+
+    l_function_module = to_upper( condense( l_function_module ) ).
+
+    DATA(l_function_group) = me->_get_function_group( l_function_module ).
+
+    IF l_function_group IS INITIAL.
+      r_response = |Function Module { l_function_module } not found.|.
+      RETURN.
+    ENDIF.
+
+    DATA(l_uri) = |{ replace( val = mc_uri sub = '&1' with = cl_http_utility=>escape_url( to_lower( condense( l_function_group ) ) ) ) }/{ cl_http_utility=>escape_url( to_lower( l_function_module ) ) }|.
+
     ls_request-request_line-method = 'POST'.
     ls_request-request_line-uri = '/sap/bc/adt/checkruns?reporters=abapCheckRun'.
     ls_request-request_line-version = 'HTTP/1.1'.
@@ -560,11 +513,7 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
                                         ( name = 'Content-Type'
                                           value = 'application/vnd.sap.adt.checkobjects+xml' )   ).
 
-    DATA(l_function_module) = i_function_module.
-
-    l_function_module = to_lower( condense( l_function_module ) ).
-
-    lt_checkrun_objects = VALUE #( ( object_reference-uri = |{ mc_uri }/{ l_function_module }|
+    lt_checkrun_objects = VALUE #( ( object_reference-uri = l_uri
                                      version = 'inactive' ) ).
 
     TRY.
@@ -576,6 +525,7 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
             ls_request-message_body.
 
       CATCH cx_transformation_error.
+        r_response = |The syntax check of function module { l_function_module } could not be executed.|.
         RETURN.
     ENDTRY.
 
@@ -585,7 +535,10 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    DATA(l_message_body) = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
+    IF condense( ls_response-status_line-status_code ) <> '200'.
+      r_response = |The syntax check of function module { l_function_module } could not be executed: { ls_response-status_line-status_code } { ls_response-status_line-reason_phrase }|.
+      RETURN.
+    ENDIF.
 
     me->_deserialize_check_run_reports(
       EXPORTING
@@ -593,6 +546,17 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         et_check_run_reports = me->_t_check_run_reports
     ).
+
+    IF me->_t_check_run_reports IS INITIAL.
+      r_response = |The syntax check of function module { l_function_module } returned no report. The result is unknown.|.
+      RETURN.
+    ENDIF.
+
+    LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_report>)
+      WHERE status <> if_adt_check_run_response=>c_s_check_run_status-processed.
+      r_response = |The syntax check of function module { l_function_module } was not processed: { <ls_report>-status_text }|.
+      RETURN.
+    ENDLOOP.
 
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
 
@@ -606,7 +570,21 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
         ENDIF.
 
-        r_response = |{ r_response }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
+        DATA(l_severity) = SWITCH string( <ls_result>-type
+                                          WHEN 'W' THEN `Warning: `
+                                          WHEN 'I' THEN `Info: `
+                                          WHEN 'S' THEN `Info: `
+                                          ELSE `Error: ` ).
+
+        r_response = |{ r_response }{ l_severity }{ <ls_result>-shorttext }{ cl_abap_char_utilities=>newline }|.
+
+        "The whole function group is checked, so that messages can refer to other objects
+        DATA(l_object_uri) = substring_before( val = |{ <ls_result>-uri }#| sub = '#' ).
+
+        IF to_lower( l_object_uri ) <> to_lower( l_uri ) AND
+           to_lower( l_object_uri ) <> to_lower( |{ l_uri }/source/main| ).
+          r_response = |{ r_response }Object: { l_object_uri }{ cl_abap_char_utilities=>newline }|.
+        ENDIF.
 
         IF l_line IS NOT INITIAL.
 
@@ -618,21 +596,15 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
         ENDIF.
 
+        CLEAR: l_line, l_column.
+
       ENDLOOP.
 
     ENDLOOP.
 
     IF r_response IS INITIAL.
       r_response = |The function module { l_function_module } has no syntax errors.|.
-      RETURN.
     ENDIF.
-
-    DATA(l_syntax_errors_found) = |The function module { l_function_module } has syntax errors.|.
-
-    r_response = l_syntax_errors_found &&
-                 cl_abap_char_utilities=>newline &&
-                 cl_abap_char_utilities=>newline &&
-                 r_response.
 
   ENDMETHOD.
 
@@ -653,24 +625,46 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       INTO @DATA(l_exists).
 
     IF sy-subrc <> 0.
-      r_response = |Function Module { i_function_module } not found.|.
+      r_response = |Function Module { l_function_module } not found.|.
       RETURN.
     ENDIF.
 
+    "SAP cancels the activation if there is nothing to activate
+    IF me->_is_active( l_function_module ) = abap_true.
+      r_response = |Function Module { l_function_module } is already active.|.
+      RETURN.
+    ENDIF.
+
+    DATA(l_uri_part) = |/fmodules/{ to_lower( cl_http_utility=>escape_url( to_lower( l_function_module ) ) ) }/|.
+
     DATA(l_has_errors) = abap_false.
+    DATA(l_has_messages) = abap_false.
 
-    r_response = me->check_syntax( l_function_module ).
+    DATA(l_check_response) = me->check_syntax( l_function_module ).
 
+    IF me->_t_check_run_reports IS INITIAL.
+      l_has_messages = abap_true. "The check could not be executed
+    ENDIF.
+
+    "Only errors in the function module itself are rejected here. The whole function group is checked, so that
+    "SAP decides about errors in other objects. Warnings are returned together with the result
     LOOP AT me->_t_check_run_reports ASSIGNING FIELD-SYMBOL(<ls_check_run_report>).
-      IF <ls_check_run_report>-results IS NOT INITIAL.
-        l_has_errors = abap_true.
-        EXIT.
-      ENDIF.
+
+      LOOP AT <ls_check_run_report>-results ASSIGNING FIELD-SYMBOL(<ls_result>).
+
+        l_has_messages = abap_true.
+
+        IF <ls_result>-type CA 'AEX' AND
+           to_lower( |{ substring_before( val = |{ <ls_result>-uri }#| sub = '#' ) }/| ) CS l_uri_part.
+          l_has_errors = abap_true.
+        ENDIF.
+
+      ENDLOOP.
+
     ENDLOOP.
 
     IF l_has_errors = abap_true.
-      DATA(l_response) = |Error(s) found while activating the function module { l_function_module }.{ cl_abap_char_utilities=>newline }|.
-      r_response = l_response && r_response.
+      r_response = |Error(s) found while activating the function module { l_function_module }.{ cl_abap_char_utilities=>newline }{ l_check_response }|.
       RETURN.
     ENDIF.
 
@@ -696,40 +690,48 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
         OTHERS                 = 4.
 
     IF sy-subrc <> 0.
-      " Handle activation error
+
       r_response = |Error while activating the function module { l_function_module }.|.
-      RETURN.
-    ENDIF.
 
-    lo_checklist->get_error_messages(
-      IMPORTING
-        p_error_tab = DATA(lt_errors)                 " Error Message Table
-    ).
-
-    LOOP AT lt_errors ASSIGNING FIELD-SYMBOL(<ls_error>).
-
-      IF sy-tabix = 1.
-        r_response = |Error(s) while activating the function module { l_function_module }.{ cl_abap_char_utilities=>newline }|.
+      IF sy-msgid IS NOT INITIAL.
+        MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+          WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4
+          INTO DATA(l_activation_message).
+        r_response = |{ r_response } { l_activation_message }|.
       ENDIF.
 
-      MESSAGE ID <ls_error>-message-msgid
-        TYPE <ls_error>-message-msgty
-        NUMBER <ls_error>-message-msgno
-        WITH <ls_error>-message-msgv1
-             <ls_error>-message-msgv2
-             <ls_error>-message-msgv3
-             <ls_error>-message-msgv4
-        INTO DATA(l_message).
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ me->_get_checklist_messages( lo_checklist ) }|.
 
-      r_response = |{ r_response }{ l_message }{ cl_abap_char_utilities=>newline }|.
+      IF l_has_messages = abap_true.
+        r_response = |{ r_response }{ l_check_response }|.
+      ENDIF.
 
-    ENDLOOP.
+      "A function module cannot be activated alone if the function group contains other new function modules
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }If the function group contains other function modules that were never activated, activate the function group instead.|.
+
+      RETURN.
+
+    ENDIF.
 
     IF me->_is_active( l_function_module ) = abap_true.
 
-      r_response = |function module { l_function_module } activated.|.
+      r_response = |Function Module { l_function_module } activated.|.
+
+      IF l_has_messages = abap_true.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_check_response }|.
+      ENDIF.
+
+      RETURN.
 
     ENDIF.
+
+    r_response = |Function Module { l_function_module } was not activated.{ cl_abap_char_utilities=>newline }|.
+
+    IF l_has_messages = abap_true.
+      r_response = |{ r_response }{ l_check_response }|.
+    ENDIF.
+
+    r_response = |{ r_response }{ me->_get_checklist_messages( lo_checklist ) }|.
 
   ENDMETHOD.
 
@@ -770,19 +772,15 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
     DATA: ls_request  TYPE sadt_rest_request,
           ls_response TYPE sadt_rest_response.
 
-    DATA l_function_group_name TYPE string.
-
-    DATA(l_function_module) = to_lower( condense( i_function_module ) ).
+    CLEAR: e_error, e_source.
 
     DATA(l_function_group) = me->_get_function_group( i_function_module ).
 
-    l_function_group_name = to_lower( condense( l_function_group ) ).
-
     ls_request-request_line-method = 'GET'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_function_module }/source/main|.
+    ls_request-request_line-uri = |{ me->mc_uri }/{ cl_http_utility=>escape_url( to_lower( condense( i_function_module ) ) ) }/source/main|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group_name.
+    REPLACE '&1' IN ls_request-request_line-uri WITH cl_http_utility=>escape_url( to_lower( condense( l_function_group ) ) ).
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
                                           value = 'text/plain' ) ).
@@ -793,7 +791,47 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    r_source = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
+    e_error = me->_get_error( ls_response ).
+
+    IF e_error IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
+    e_source = cl_abap_codepage=>convert_from( source = ls_response-message_body ).
+
+  ENDMETHOD.
+
+  METHOD _get_error.
+
+    DATA ls_exc_data TYPE sadt_exception.
+
+    DATA l_langu TYPE t002-laiso.
+
+    CLEAR r_error.
+
+    DATA(l_status_code) = condense( i_s_response-status_line-status_code ).
+
+    IF l_status_code CP '2*'. "200 OK, 201 Created, ...
+      RETURN.
+    ENDIF.
+
+    TRY.
+
+        SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
+
+        CALL TRANSFORMATION sadt_exception
+          SOURCE XML i_s_response-message_body
+          RESULT exception_data = ls_exc_data
+                 langu          = l_langu.
+
+      CATCH cx_transformation_error ##NO_HANDLER.
+    ENDTRY.
+
+    IF ls_exc_data-message IS NOT INITIAL.
+      r_error = ls_exc_data-message.
+    ELSE.
+      r_error = |SAP returned { l_status_code } { i_s_response-status_line-reason_phrase }.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -827,24 +865,13 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
   METHOD _get_properties.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
+          ls_response TYPE sadt_rest_response.
 
-    DATA l_langu TYPE t002-laiso.
-
-    CLEAR e_s_func_data.
-
-    DATA(l_function_module) = to_lower( condense( i_function_module ) ).
-
-    DATA(l_function_group) = me->_get_function_group( i_function_module ).
-
-    DATA(l_function_group_name) = to_lower( condense( l_function_group ) ).
+    CLEAR: e_s_func_data, e_error_message.
 
     ls_request-request_line-method = 'GET'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_function_module }|.
+    ls_request-request_line-uri = me->_get_uri( i_function_module ).
     ls_request-request_line-version = 'HTTP/1.1'.
-
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group_name.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
                                           value = 'application/vnd.sap.adt.functions.fmodules.v2+xml' ) ).
@@ -855,7 +882,9 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS INITIAL.
+    e_error_message = me->_get_error( ls_response ).
+
+    IF e_error_message IS NOT INITIAL.
       RETURN.
     ENDIF.
 
@@ -865,47 +894,25 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
           SOURCE XML ls_response-message_body
           RESULT func_data = e_s_func_data.
 
-      CATCH cx_transformation_error ##NO_HANDLER.
+      CATCH cx_transformation_error INTO DATA(lo_ex).
+        CLEAR e_s_func_data.
+        e_error_message = lo_ex->get_text( ).
     ENDTRY.
-
-    IF ls_response-message_body IS NOT INITIAL.
-
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
-
-    IF ls_exc_data-message IS NOT INITIAL.
-      e_error_message = ls_exc_data-message.
-    ENDIF.
 
   ENDMETHOD.
 
   METHOD _set_properties.
 
     DATA: ls_request  TYPE sadt_rest_request,
-          ls_response TYPE sadt_rest_response,
-          ls_exc_data TYPE sadt_exception.
-
-    DATA l_langu TYPE t002-laiso.
+          ls_response TYPE sadt_rest_response.
 
     CLEAR: e_error_description,
            e_success.
 
-    DATA(l_function_module) = to_lower( condense( i_function_module ) ).
     DATA(l_transport_request) = to_upper( condense( i_transport_request ) ).
 
     ls_request-request_line-method = 'PUT'.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_function_module }?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
+    ls_request-request_line-uri = |{ me->_get_uri( i_function_module ) }?lockHandle={ me->_lock_handle }&corrNr={ l_transport_request }|.
     ls_request-request_line-version = 'HTTP/1.1'.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
@@ -920,7 +927,9 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
           SOURCE func_data = i_s_func_data
           RESULT XML ls_request-message_body.
 
-      CATCH cx_transformation_error ##NO_HANDLER.
+      CATCH cx_transformation_error INTO DATA(lo_ex).
+        e_error_description = lo_ex->get_text( ).
+        RETURN.
     ENDTRY.
 
     CALL FUNCTION 'SADT_REST_RFC_ENDPOINT'
@@ -929,31 +938,9 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
-    IF ls_response-message_body IS INITIAL.
+    e_error_description = me->_get_error( ls_response ).
 
-      e_success = abap_true.
-
-      RETURN.
-
-    ELSE.
-
-      e_success = abap_false.
-
-      TRY.
-
-          SELECT SINGLE laiso FROM t002 INTO @l_langu WHERE spras = @sy-langu.
-
-          CALL TRANSFORMATION sadt_exception
-            SOURCE XML ls_response-message_body
-            RESULT exception_data = ls_exc_data
-                   langu          = l_langu.
-
-          e_error_description = ls_exc_data-message.
-
-        CATCH cx_transformation_error ##NO_HANDLER.
-      ENDTRY.
-
-    ENDIF.
+    e_success = xsdbool( e_error_description IS INITIAL ).
 
   ENDMETHOD.
 
@@ -963,17 +950,11 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
           ls_response    TYPE sadt_rest_response,
           ls_lock_result TYPE sadt_object_lock_result2.
 
-    DATA(l_function_module) = to_lower( condense( i_function_module ) ).
-
-    DATA(l_function_group) = me->_get_function_group( i_function_module ).
-
-    DATA(l_function_group_name) = to_lower( condense( l_function_group ) ).
+    CLEAR: e_error, me->_lock_handle.
 
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_function_module }?_action=LOCK&accessMode=MODIFY|.
+    ls_request-request_line-uri = |{ me->_get_uri( i_function_module ) }?_action=LOCK&accessMode=MODIFY|.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
-
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group_name.
 
     ls_request-header_fields = VALUE #( ( name = 'Accept'
                                           value = 'application/vnd.sap.as+xml;charset=UTF-8;dataname=com.sap.adt.lock.result2;q=0.9' ) ).
@@ -984,17 +965,37 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       IMPORTING
         response = ls_response.
 
+    e_error = me->_get_error( ls_response ).
+
+    IF e_error IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+
     TRY.
 
         CALL TRANSFORMATION sadt_id
           SOURCE XML ls_response-message_body
           RESULT data = ls_lock_result.
 
-      CATCH cx_transformation_error.
-        RETURN.
+      CATCH cx_transformation_error ##NO_HANDLER.
     ENDTRY.
 
+    IF ls_lock_result-lock_handle IS INITIAL.
+      e_error = |The function module could not be locked.|.
+      RETURN.
+    ENDIF.
+
     me->_lock_handle = ls_lock_result-lock_handle.
+
+    IF ls_lock_result-modification_support = if_adt_lock_result=>co_mod_support_logged_only.
+
+      me->_unlock( i_function_module ).
+
+      CLEAR me->_lock_handle.
+
+      e_error = |Changing it would be a modification without the Modification Assistant.|.
+
+    ENDIF.
 
   ENDMETHOD.
 
@@ -1003,23 +1004,27 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
     DATA: ls_request  TYPE sadt_rest_request,
           ls_response TYPE sadt_rest_response.
 
-    DATA(l_function_module) = to_lower( condense( i_function_module ) ).
-
-    DATA(l_function_group) = me->_get_function_group( i_function_module ).
-
-    DATA(l_function_group_name) = to_lower( condense( l_function_group ) ).
-
     ls_request-request_line-method = 'POST' ##NO_TEXT.
-    ls_request-request_line-uri = |{ me->mc_uri }/{ l_function_module }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
+    ls_request-request_line-uri = |{ me->_get_uri( i_function_module ) }?_action=UNLOCK&lockHandle={ me->_lock_handle }| ##NO_TEXT.
     ls_request-request_line-version = 'HTTP/1.1' ##NO_TEXT.
-
-    REPLACE '&1' IN ls_request-request_line-uri WITH l_function_group_name.
 
     CALL FUNCTION 'SADT_REST_RFC_ENDPOINT'
       EXPORTING
         request  = ls_request
       IMPORTING
         response = ls_response.
+
+  ENDMETHOD.
+
+  METHOD _get_uri.
+
+    DATA(l_function_group) = me->_get_function_group( i_function_module ).
+
+    r_uri = replace( val  = mc_uri
+                     sub  = '&1'
+                     with = cl_http_utility=>escape_url( to_lower( condense( l_function_group ) ) ) ).
+
+    r_uri = |{ r_uri }/{ cl_http_utility=>escape_url( to_lower( condense( i_function_module ) ) ) }|.
 
   ENDMETHOD.
 
@@ -1030,7 +1035,7 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
     DATA ls_e071 TYPE e071.
 
-    ls_e071-object   = mc_object.
+    ls_e071-object   = mc_object_function.
     ls_e071-obj_name = to_upper( condense( i_function_module ) ).
     INSERT ls_e071 INTO TABLE lt_e071.
 
@@ -1044,6 +1049,51 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
         p_xmsg                    = lt_messages.
 
     r_is_active = boolc( lt_messages IS INITIAL ).
+
+  ENDMETHOD.
+
+  METHOD _get_checklist_messages.
+
+    CLEAR r_messages.
+
+    IF io_checklist IS NOT BOUND.
+      RETURN.
+    ENDIF.
+
+    io_checklist->get_error_messages(
+      IMPORTING
+        p_error_tab = DATA(lt_errors)                 " Error Message Table
+    ).
+
+    LOOP AT lt_errors ASSIGNING FIELD-SYMBOL(<ls_error>).
+
+      "Not all messages have a message ID, e.g. syntax errors
+      DATA(l_message) = condense( concat_lines_of( table = <ls_error>-mtext sep = ` ` ) ).
+
+      IF l_message IS INITIAL AND <ls_error>-message-msgid IS NOT INITIAL.
+
+        MESSAGE ID <ls_error>-message-msgid
+          TYPE <ls_error>-message-msgty
+          NUMBER <ls_error>-message-msgno
+          WITH <ls_error>-message-msgv1
+               <ls_error>-message-msgv2
+               <ls_error>-message-msgv3
+               <ls_error>-message-msgv4
+          INTO l_message.
+
+      ENDIF.
+
+      IF l_message IS INITIAL.
+        CONTINUE.
+      ENDIF.
+
+      IF <ls_error>-object_text IS NOT INITIAL.
+        l_message = |{ <ls_error>-object_text }: { l_message }|.
+      ENDIF.
+
+      r_messages = |{ r_messages }{ l_message }{ cl_abap_char_utilities=>newline }|.
+
+    ENDLOOP.
 
   ENDMETHOD.
 
@@ -1131,7 +1181,12 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
 
       WHEN l_get_source_code.
 
-        l_response = me->_get_source_code( 'Z_F_YAAI_FC_TST1_1' ).
+        me->_get_source_code(
+          EXPORTING
+            i_function_module = 'Z_F_YAAI_FC_TST1_1'
+          IMPORTING
+            e_source          = l_response
+        ).
 
       WHEN l_get_properties.
 
