@@ -376,15 +376,21 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
     APPEND VALUE #( sign = 'I' option = 'EQ' low = i_object ) TO lt_rng_object.
 
-    " Changes to the source code only are recorded as LIMU REPS
-    IF i_object = 'PROG'.
+    " Changes to a part of the object only are recorded as LIMU, e.g. the source code of a program (REPS)
+    " or the definition of a dictionary object without its translations
+    DATA(lt_parts) = SWITCH string_table( i_object
+                       WHEN 'PROG' THEN VALUE #( ( `REPS` ) )
+                       WHEN 'TABL' THEN VALUE #( ( `TABD` ) ( `TABT` ) )
+                       WHEN 'TTYP' THEN VALUE #( ( `TTYD` ) )
+                       WHEN 'DOMA' THEN VALUE #( ( `DOMD` ) )
+                       WHEN 'DTEL' THEN VALUE #( ( `DTED` ) ) ).
 
-      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'REPS' ) TO lt_rng_object.
+    LOOP AT lt_parts INTO DATA(l_part).
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = l_part ) TO lt_rng_object.
+    ENDLOOP.
 
-      IF lt_rng_pgmid IS NOT INITIAL.
-        APPEND VALUE #( sign = 'I' option = 'EQ' low = 'LIMU' ) TO lt_rng_pgmid.
-      ENDIF.
-
+    IF lt_parts IS NOT INITIAL AND lt_rng_pgmid IS NOT INITIAL.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'LIMU' ) TO lt_rng_pgmid.
     ENDIF.
 
     " Get current transport request from task assignment

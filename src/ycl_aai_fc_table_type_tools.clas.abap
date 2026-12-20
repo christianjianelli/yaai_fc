@@ -235,7 +235,15 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
         OTHERS      = 3.
 
     IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the table type { l_table_type_name }. { cl_abap_char_utilities=>newline }|.
+      r_response = |An error occurred while activating the table type { l_table_type_name }.{ cl_abap_char_utilities=>newline }|.
+
+      DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                                i_object_name = l_table_type_name ).
+
+      IF l_messages IS NOT INITIAL.
+        r_response = |{ r_response }{ l_messages }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
       DATA(l_inactive) = abap_true.
     ENDIF.
 
@@ -514,6 +522,14 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
 
     IF sy-subrc <> 0 OR l_rc > 4.
       r_response = |An error occurred while activating the table type { l_table_type_name }.{ cl_abap_char_utilities=>newline }|.
+
+      DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                                i_object_name = l_table_type_name ).
+
+      IF l_messages IS NOT INITIAL.
+        r_response = |{ r_response }{ l_messages }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
       DATA(l_inactive) = abap_true.
     ENDIF.
 
@@ -651,13 +667,18 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
 
   METHOD activate.
 
-    DATA l_rc TYPE i.
+    DATA l_rc TYPE sy-subrc.
 
     CLEAR r_response.
 
     DATA(l_table_type_name) = i_table_type_name.
 
     l_table_type_name = condense( to_upper( l_table_type_name ) ).
+
+    IF me->exists( l_table_type_name ) = abap_false.
+      r_response = |Table Type { l_table_type_name } not found.|.
+      RETURN.
+    ENDIF.
 
     CALL FUNCTION 'DDIF_TTYP_ACTIVATE'
       EXPORTING
@@ -669,12 +690,29 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
         put_failure = 2
         OTHERS      = 3.
 
-    IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the table type { l_table_type_name }.'|.
+    IF sy-subrc <> 0.
+      l_rc = 12.
+    ENDIF.
+
+    COMMIT WORK.
+
+    "0 - active, 4 - active with warnings, 8 and 12 - not active
+    IF l_rc <= 4.
+      r_response = |Table Type { l_table_type_name } activated successfully.|.
+    ELSE.
+      r_response = |Table Type { l_table_type_name } was not activated.|.
+    ENDIF.
+
+    IF l_rc = 0.
       RETURN.
     ENDIF.
 
-    r_response = |Table Type { l_table_type_name } activated successfully.|.
+    DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                              i_object_name = l_table_type_name ).
+
+    IF l_messages IS NOT INITIAL.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_messages }|.
+    ENDIF.
 
   ENDMETHOD.
 

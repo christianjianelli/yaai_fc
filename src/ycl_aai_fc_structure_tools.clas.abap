@@ -92,7 +92,7 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
 
   METHOD activate.
 
-    DATA l_rc TYPE i.
+    DATA l_rc TYPE sy-subrc.
 
     CLEAR r_response.
 
@@ -115,12 +115,29 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         put_failure = 2
         OTHERS      = 3.
 
-    IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the structure { l_structure_name }.|.
+    IF sy-subrc <> 0.
+      l_rc = 12.
+    ENDIF.
+
+    COMMIT WORK.
+
+    "0 - active, 4 - active with warnings, 8 and 12 - not active
+    IF l_rc <= 4.
+      r_response = |Structure { l_structure_name } activated successfully.|.
+    ELSE.
+      r_response = |Structure { l_structure_name } was not activated.|.
+    ENDIF.
+
+    IF l_rc = 0.
       RETURN.
     ENDIF.
 
-    r_response = |Structure { l_structure_name } activated successfully.|.
+    DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                              i_object_name = l_structure_name ).
+
+    IF l_messages IS NOT INITIAL.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ l_messages }|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -293,7 +310,15 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         OTHERS      = 3.
 
     IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the structure { l_structure_name }. { cl_abap_char_utilities=>newline }|.
+      r_response = |An error occurred while activating the structure { l_structure_name }.{ cl_abap_char_utilities=>newline }|.
+
+      DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                                i_object_name = l_structure_name ).
+
+      IF l_messages IS NOT INITIAL.
+        r_response = |{ r_response }{ l_messages }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
       DATA(l_inactive) = abap_true.
     ENDIF.
 
@@ -574,6 +599,13 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
       IF <ls_structure_field>-fieldname(1) = '.'. ".INCLUDE / .APPEND
         e_is_supported = abap_false.
         e_response = |Structure { i_structure_name } was not changed. Structures with includes are not supported. Update must be done manually by the ABAP developer.|.
+        EXIT.
+      ENDIF.
+
+      "The fields of nested structures are read as fields of the structure itself
+      IF <ls_structure_field>-datatype = 'STRU'.
+        e_is_supported = abap_false.
+        e_response = |Structure { i_structure_name } was not changed. Structures with nested structures (field { <ls_structure_field>-fieldname }) are not supported. Update must be done manually by the ABAP developer.|.
         EXIT.
       ENDIF.
 
@@ -1013,7 +1045,15 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
         OTHERS      = 3.
 
     IF sy-subrc <> 0 OR l_rc > 4.
-      r_response = |An error occurred while activating the structure { l_structure_name }. { cl_abap_char_utilities=>newline }|.
+      r_response = |An error occurred while activating the structure { l_structure_name }.{ cl_abap_char_utilities=>newline }|.
+
+      DATA(l_messages) = NEW ycl_aai_fc_ddic_tools_util( )->get_activation_log( i_object      = mc_object
+                                                                                i_object_name = l_structure_name ).
+
+      IF l_messages IS NOT INITIAL.
+        r_response = |{ r_response }{ l_messages }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
       DATA(l_inactive) = abap_true.
     ENDIF.
 
