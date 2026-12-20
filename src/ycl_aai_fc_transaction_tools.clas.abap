@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_transaction_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid  VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'TRAN'.
 
@@ -76,6 +74,11 @@ CLASS ycl_aai_fc_transaction_tools DEFINITION
                 i_transport_request TYPE yde_aai_fc_transport_request
       RETURNING VALUE(r_response)   TYPE string.
 
+    METHODS _determine_language
+      IMPORTING
+                i_language        TYPE spras
+      RETURNING VALUE(r_language) TYPE spras.
+
 ENDCLASS.
 
 
@@ -104,6 +107,7 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
         i_short_description = i_short_description
         i_transaction_type  = ststc_c_type_dialog
         i_program           = i_program
+        i_screen_number     = i_screen_number
         i_package           = i_package
         i_transport_request = i_transport_request
     ).
@@ -161,25 +165,76 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
   METHOD search.
 
+    DATA: l_transaction_code  TYPE string,
+          l_short_description TYPE string,
+          l_description       TYPE string.
+
     CLEAR r_response.
 
-    DATA(l_transaction) = i_transaction_code.
+    DATA(l_package) = i_package.
 
-    l_transaction = condense( to_upper( l_transaction ) ).
+    l_package = condense( to_upper( l_package ) ).
 
-    SELECT a~tcode, a~pgmna, a~dypno, b~ttext
-      FROM tstc AS a
-      LEFT OUTER JOIN tstct AS b
-      ON a~tcode = b~tcode
-      AND b~sprsl = @sy-langu
-      WHERE a~tcode = @l_transaction
-      INTO TABLE @DATA(lt_transaction). "#EC CI_BUFFJOIN
+    SELECT a~obj_name AS name, a~masterlang, b~pgmna, b~dypno
+      FROM tadir AS a INNER JOIN tstc AS b
+      ON b~tcode = a~obj_name
+      WHERE a~pgmid = @mc_pgmid
+        AND a~object = @mc_object
+        AND a~devclass = @l_package
+        AND a~delflag = @space
+      INTO TABLE @DATA(lt_transactions).                "#EC CI_GENBUFF #EC CI_BUFFJOIN
 
     IF sy-subrc <> 0.
-      r_response = |No transaction found.|.
+      r_response = |No transaction found in package { l_package }.|.
       RETURN.
     ENDIF.
 
+    SORT lt_transactions BY name.
+
+    SELECT a~obj_name AS name, b~sprsl, b~ttext
+      FROM tadir AS a INNER JOIN tstct AS b
+      ON b~tcode = a~obj_name
+      WHERE a~pgmid = @mc_pgmid
+        AND a~object = @mc_object
+        AND a~devclass = @l_package
+        AND a~delflag = @space
+      INTO TABLE @DATA(lt_texts).                       "#EC CI_GENBUFF #EC CI_BUFFJOIN
+
+    SORT lt_texts BY name sprsl.
+
+    l_transaction_code = |*{ condense( i_transaction_code ) }*|.
+
+    l_short_description = |*{ condense( i_short_description ) }*|.
+
+    LOOP AT lt_transactions ASSIGNING FIELD-SYMBOL(<ls_transaction>).
+
+      IF i_transaction_code IS NOT INITIAL AND NOT <ls_transaction>-name CP l_transaction_code.
+        CONTINUE.
+      ENDIF.
+
+      "Description in the original language or, if there is none, in any other language
+      l_description = VALUE #( lt_texts[ name = <ls_transaction>-name
+                                         sprsl = <ls_transaction>-masterlang ]-ttext
+                               DEFAULT VALUE #( lt_texts[ name = <ls_transaction>-name ]-ttext OPTIONAL ) ).
+
+      IF i_short_description IS NOT INITIAL AND NOT l_description CP l_short_description.
+        CONTINUE.
+      ENDIF.
+
+      IF r_response IS NOT INITIAL.
+        r_response = |{ r_response }{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
+      ENDIF.
+
+      r_response = |{ r_response }Transaction: { <ls_transaction>-name }|.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Description: { l_description }|.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Program: { <ls_transaction>-pgmna }|.
+      r_response = |{ r_response }{ cl_abap_char_utilities=>newline }Screen: { <ls_transaction>-dypno }|.
+
+    ENDLOOP.
+
+    IF r_response IS INITIAL.
+      r_response = |No transaction matching the search criteria found in package { l_package }.|.
+    ENDIF.
 
   ENDMETHOD.
 
@@ -242,9 +297,12 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
     l_transaction = condense( to_upper( l_transaction ) ).
 
-    DATA(l_language) = i_language.
+    DATA(l_language) = me->_determine_language( i_language ).
 
-    l_language = to_upper( l_language ).
+    IF l_language IS INITIAL.
+      r_response = |The language { i_language } is unknown.|.
+      RETURN.
+    ENDIF.
 
     SELECT SINGLE @abap_true
       FROM tstc
@@ -294,9 +352,25 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
     l_objname = l_transaction.
 
-    DATA(l_language) = i_language.
+    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
+      FROM tadir
+      WHERE pgmid = @mc_pgmid
+        AND object = @mc_object
+        AND obj_name = @l_transaction
+        AND delflag = @space
+      INTO @DATA(ls_tadir).
 
-    l_language = to_upper( l_language ).
+    IF sy-subrc <> 0.
+      r_response = |Transaction { l_transaction } not found.|.
+      RETURN.
+    ENDIF.
+
+    DATA(l_language) = me->_determine_language( i_language ).
+
+    IF l_language IS INITIAL.
+      r_response = |The language { i_language } is unknown.|.
+      RETURN.
+    ENDIF.
 
     DATA(l_transport_request) = i_transport_request.
 
@@ -311,13 +385,6 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
       RETURN.
 
     ENDIF.
-
-    SELECT SINGLE pgmid, object, obj_name, devclass, masterlang
-     FROM tadir
-     WHERE pgmid = @mc_pgmid
-       AND object = @mc_object
-       AND obj_name = @l_transaction
-     INTO @DATA(ls_tadir).
 
     SELECT language, r3_lang
       FROM lxe_t002x
@@ -336,6 +403,11 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
       INTO @DATA(ls_target_language)
       UP TO 1 ROWS.
     ENDSELECT.
+
+    IF ls_source_language IS INITIAL OR ls_target_language IS INITIAL.
+      r_response = |Transaction { l_transaction } was not translated. The language is not supported by the SAP translation tools.|.
+      RETURN.
+    ENDIF.
 
     CALL FUNCTION 'LXE_OBJ_TEXT_PAIR_READ'
       EXPORTING
@@ -356,6 +428,25 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
       <ls_pcx_s1>-t_text = i_short_description.
     ENDLOOP.
 
+    "The translation is only written if it can be transported
+    lt_e071 = VALUE #( ( trkorr = l_transport_request
+                         pgmid = 'LANG'
+                         object = 'TRAN'
+                         obj_name = l_transaction
+                         lang = l_language ) ).
+
+    DATA(l_success) = lo_cts_api->add_object(
+      EXPORTING
+        i_transport_request = l_transport_request
+      CHANGING
+        ch_t_e071           = lt_e071
+    ).
+
+    IF l_success = abap_false.
+      r_response = |Transaction { l_transaction } was not translated. It could not be added to the transport request { l_transport_request }.|.
+      RETURN.
+    ENDIF.
+
     CALL FUNCTION 'LXE_OBJ_TEXT_PAIR_WRITE'
       EXPORTING
         s_lang    = ls_source_language-language
@@ -374,24 +465,7 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    lt_e071 = VALUE #( ( trkorr = l_transport_request
-                         pgmid = 'LANG'
-                         object = 'TRAN'
-                         obj_name = l_transaction
-                         lang = l_language ) ).
-
-    DATA(l_success) = NEW ycl_aai_fc_cts_api( )->add_object(
-      EXPORTING
-        i_transport_request = l_transport_request
-      CHANGING
-        ch_t_e071           = lt_e071
-    ).
-
-    IF l_success = abap_true.
-      r_response = |Translations updated successfully. Transaction: { l_transaction }. Target language: { l_language }.|.
-    ELSE.
-      r_response = |Translations updated successfully but they were not added to the transport request { l_transport_request }. Transaction: { l_transaction }. Target language: { l_language }.|.
-    ENDIF.
+    r_response = |Translations updated successfully. Transaction: { l_transaction }. Target language: { ls_target_language-langshort }.|.
 
   ENDMETHOD.
 
@@ -425,6 +499,17 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
     l_package = condense( to_upper( l_package ) ).
 
+    "For unknown packages, SAP opens a popup, which causes a runtime error in HTTP requests
+    SELECT SINGLE @abap_true
+      FROM tdevc
+      WHERE devclass = @l_package
+      INTO @DATA(l_package_exists).
+
+    IF sy-subrc <> 0.
+      r_response = |Transaction { l_transaction } was not created. The package { l_package } does not exist.|.
+      RETURN.
+    ENDIF.
+
     CALL FUNCTION 'RPY_TRANSACTION_INSERT'
       EXPORTING
         transaction         = l_transaction
@@ -448,72 +533,72 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
         db_access_error     = 8
         OTHERS              = 9.
 
-    IF sy-subrc = 0.
+    DATA(l_subrc) = sy-subrc.
+
+    IF l_subrc = 0.
       r_response = |Transaction { l_transaction } created successfully.|.
-    ELSE.
-      r_response = |An error occurred while creating the transaction { l_transaction }.|.
+      RETURN.
+    ENDIF.
+
+    "The function module raises its exceptions with a message
+    MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+      WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4
+      INTO DATA(l_message).
+
+    CASE l_subrc.
+      WHEN 1.
+        r_response = |Transaction { l_transaction } was not created. The creation was cancelled by SAP.|.
+      WHEN 2.
+        r_response = |Transaction { l_transaction } was not created. It already exists.|.
+        RETURN.
+      WHEN 3.
+        "Also raised for locks and errors in the transport request or package
+        r_response = |Transaction { l_transaction } was not created. SAP refused the creation.|.
+      WHEN 4.
+        r_response = |Transaction { l_transaction } was not created. The name is not allowed.|.
+      WHEN 5.
+        r_response = |Transaction { l_transaction } was not created. The name conflicts with another object.|.
+      WHEN 6.
+        r_response = |Transaction { l_transaction } was not created. The transaction type is invalid.|.
+      WHEN 7.
+        r_response = |Transaction { l_transaction } was not created. The object is inconsistent.|.
+      WHEN 8.
+        r_response = |Transaction { l_transaction } was not created. Database error.|.
+      WHEN OTHERS.
+        r_response = |Transaction { l_transaction } was not created. Unknown error.|.
+        RETURN.
+    ENDCASE.
+
+    IF l_message IS NOT INITIAL.
+      r_response = |{ r_response } Reason: { l_message }|.
     ENDIF.
 
   ENDMETHOD.
 
-  METHOD if_oo_adt_classrun~main.
+  METHOD _determine_language.
 
-    DATA l_response TYPE string.
+    "The language key is case-sensitive, e.g. I is Italian and i is Indonesian
+    SELECT SINGLE spras
+      FROM t002
+      WHERE spras = @i_language
+      INTO @r_language.
 
-    DATA(l_create) = abap_false.
-    DATA(l_delete) = abap_true.
-    DATA(l_read) = abap_false.
-    DATA(l_get_translation) = abap_false.
-    DATA(l_set_translation) = abap_false.
+    IF sy-subrc = 0.
+      RETURN.
+    ENDIF.
 
-    CASE abap_true.
+    DATA(l_language) = i_language.
 
-      WHEN l_create.
+    l_language = to_upper( l_language ).
 
-        l_response = me->create_report_transaction(
-           EXPORTING
-             i_transaction_code  = 'ZTRANS3'
-             i_short_description = 'Test FC API'
-             i_program           = 'ZCHRJS00'
-             i_package           = 'Z001'
-             i_transport_request = 'NPLK900137'
-         ).
+    SELECT SINGLE spras
+      FROM t002
+      WHERE spras = @l_language
+      INTO @r_language.
 
-      WHEN l_read.
-
-        l_response = me->read( 'ZTRANS3' ).
-
-      WHEN l_delete.
-
-        l_response = me->delete(
-          EXPORTING
-            i_transaction_code  = 'ZTRANS3'
-            i_transport_request = 'NPLK900137'
-        ).
-
-      WHEN l_get_translation.
-
-        l_response = me->get_translation(
-                       i_transaction_code = 'ZTRANS3'
-                       i_language         = 'P'
-                     ).
-
-      WHEN l_set_translation.
-
-        l_response = me->set_translation(
-                       i_transaction_code  = 'ZTRANS3'
-                       i_short_description = 'Teste tradução PT'
-                       i_transport_request = 'NPLK900137'
-                       i_language          = 'P'
-                     ).
-
-      WHEN OTHERS.
-
-        l_response = 'No test option selected'.
-
-    ENDCASE.
-
-    out->write( l_response ).
+    IF sy-subrc <> 0.
+      CLEAR r_language.
+    ENDIF.
 
   ENDMETHOD.
 
