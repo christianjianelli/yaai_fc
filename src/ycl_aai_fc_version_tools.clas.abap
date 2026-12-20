@@ -20,18 +20,18 @@ CLASS ycl_aai_fc_version_tools DEFINITION
     "! List the versions of an object. Without a part, the parts of a class are listed
     METHODS list
       IMPORTING
-                i_object_type     TYPE csequence
-                i_object_name     TYPE csequence
-                i_part            TYPE csequence OPTIONAL
+                i_object_type     TYPE string
+                i_object_name     TYPE string
+                i_part            TYPE string OPTIONAL
       RETURNING VALUE(r_response) TYPE string.
 
     "! Read the source code or the definition (dictionary objects) of a version: a version number, ACTIVE or INACTIVE
     METHODS read
       IMPORTING
-                i_object_type     TYPE csequence
-                i_object_name     TYPE csequence
-                i_version         TYPE csequence
-                i_part            TYPE csequence OPTIONAL
+                i_object_type     TYPE string
+                i_object_name     TYPE string
+                i_version         TYPE string
+                i_part            TYPE string OPTIONAL
       RETURNING VALUE(r_response) TYPE string.
 
   PROTECTED SECTION.

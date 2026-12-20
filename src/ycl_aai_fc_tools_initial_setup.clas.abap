@@ -371,6 +371,150 @@ CLASS ycl_aai_fc_tools_initial_setup IMPLEMENTATION.
                                               method_name = 'CHECK_SYNTAX'
                                               description = 'Perform a syntax check on the source code of an existing ABAP interface.' )
 
+                                            ( class_name = 'YCL_AAI_FC_MESSAGE_CLASS_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Retrieves the properties and the messages of an existing message class.' )
+
+                                            ( class_name = 'YCL_AAI_FC_MESSAGE_CLASS_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Searches for message classes in the specified package, optionally filtered by name or description.' )
+
+                                            ( class_name = 'YCL_AAI_FC_MESSAGE_CLASS_TOOLS'
+                                              method_name = 'UPDATE'
+                                              description = 'Updates the description of an existing message class.' )
+
+                                            ( class_name = 'YCL_AAI_FC_MESSAGE_CLASS_TOOLS'
+                                              method_name = 'READ_MESSAGE'
+                                              description = 'Retrieves a single message of a message class.' )
+
+                                            ( class_name = 'YCL_AAI_FC_TRANSPORT_TOOLS'
+                                              method_name = 'CHANGE_DESCRIPTION'
+                                              description = 'Changes the description of an existing transport request.' )
+
+                                            ( class_name = 'YCL_AAI_FC_TRANSPORT_TOOLS'
+                                              method_name = 'GET_CURRENT_TRANSPORT_REQUEST'
+                                              description = 'Returns the modifiable transport request that currently contains the specified object. Object types are e.g. PROG, CLAS, INTF, FUGR, TABL, DTEL, DOMA.' )
+
+                                            ( class_name = 'YCL_AAI_FC_TRANSPORT_TOOLS'
+                                              method_name = 'RELEASE'
+                                              description = 'Releases an existing transport request. This cannot be undone.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'CREATE'
+                                              description = 'Creates a new ABAP program.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the source code of an ABAP program.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Searches for ABAP programs in the specified package, optionally filtered by name or description.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'UPDATE'
+                                              description = 'Updates the source code of an existing ABAP program.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'ACTIVATE'
+                                              description = 'Activates an existing ABAP program.' )
+
+                                            ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
+                                              method_name = 'CHECK_SYNTAX'
+                                              description = 'Performs a syntax check on the source code of an existing ABAP program.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'CREATE'
+                                              description = 'Creates a new ABAP include.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the source code of an ABAP include.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Searches for ABAP includes in the specified package, optionally filtered by name or description.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'UPDATE'
+                                              description = 'Updates the source code of an existing ABAP include.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'ACTIVATE'
+                                              description = 'Activates an existing ABAP include.' )
+
+                                            ( class_name = 'YCL_AAI_FC_INCLUDE_TOOLS'
+                                              method_name = 'CHECK_SYNTAX'
+                                              description = 'Performs a syntax check on the source code of an existing ABAP include.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'CREATE'
+                                              description = 'Creates a new function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the source code of a function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Searches for function groups in the specified package, optionally filtered by name or description.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'UPDATE'
+                                              description = 'Updates the description of an existing function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'ACTIVATE'
+                                              description = 'Activates an existing function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_GROUP_TOOLS'
+                                              method_name = 'CHECK_SYNTAX'
+                                              description = 'Performs a syntax check on the source code of an existing function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'CREATE'
+                                              description = 'Creates a new function module in an existing function group.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the source code of a function module.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Searches for function modules in the specified package, optionally filtered by name or description.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'UPDATE'
+                                              description = 'Updates the source code of an existing function module.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'ACTIVATE'
+                                              description = 'Activates an existing function module.' )
+
+                                            ( class_name = 'YCL_AAI_FC_FUNC_MODULE_TOOLS'
+                                              method_name = 'CHECK_SYNTAX'
+                                              description = 'Performs a syntax check on the source code of an existing function module.' )
+
+                                            ( class_name = 'YCL_AAI_FC_ABAP_ACTIVATE'
+                                              method_name = 'GET_ALLOWED_OBJECT_TYPES'
+                                              description = 'Returns the list of object types that are supported by the mass activation.' )
+
+                                            ( class_name = 'YCL_AAI_FC_ABAP_ACTIVATE'
+                                              method_name = 'MASS_ACTIVATION'
+                                              description = 'Activates a list of objects.' )
+
+                                            ( class_name = 'YCL_AAI_FC_ABAP_ACTIVATE'
+                                              method_name = 'MASS_ACTIVATION_TRANSP_REQUEST'
+                                              description = 'Activates all objects in the specified transport request.' )
+
+                                            ( class_name = 'YCL_AAI_FC_VERSION_TOOLS'
+                                              method_name = 'LIST'
+                                              description = 'Lists the versions of an object: PROG, CLAS, INTF, FUNC, TABL, DTEL, DOMA, TTYP. For a class without a part, lists its parts. Part for TABL: TECHNICAL_SETTINGS.' )
+
+                                            ( class_name = 'YCL_AAI_FC_VERSION_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the content of an object version. The version is a number, ACTIVE or INACTIVE. For a class, the part is mandatory, e.g. PUBLIC or a method name.' )
+
                                                 ) ).
 
     out->write( |{ sy-dbcnt } tools inserted into table yaai_tool.| ).

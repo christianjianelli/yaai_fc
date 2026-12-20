@@ -1,226 +1,190 @@
-[![License](https://img.shields.io/github/license/christianjianelli/yaai_fc)](https://github.com/christianjianelli/yaai_fc/blob/main/LICENSE)
+[![License](https://img.shields.io/github/license/christianjianelli/yaai_fc)](LICENSE)
+![ABAP 7.52+](https://img.shields.io/badge/ABAP-7.52%2B-blue)
 
 # ABAP AI tools - Function Calling Library
 
-A comprehensive function calling library designed specifically for AI agents to interact with ABAP Dictionary (DDIC) objects and related development artifacts in SAP ABAP environments.
+Give AI agents the tools to work in your SAP development system: read and write ABAP code, manage dictionary objects, maintain translations, run code checks, handle transports and more.
 
-## Overview
+This repository contains the ABAP classes that carry out the work. Each public method is a tool that a large language model (LLM) can call. You can use the tools in agents built with [ABAP AI tools](https://github.com/christianjianelli/yaai), or from MCP clients such as GitHub Copilot, Claude Code and Codex through [yaai_mcp](https://github.com/christianjianelli/yaai_mcp).
 
-This library is part of the [ABAP AI tools](https://github.com/christianjianelli/yaai) ecosystem, providing a standardized set of function calling tools that enable AI assistants to perform ABAP development tasks programmatically. This library bridges the gap between natural language instructions and ABAP development operations, allowing AI agents to create, modify, and manage ABAP Dictionary objects and other ABAP development artifacts like message classes and translations, on the user's behalf.
+Once it is set up, you can ask your agent things like:
 
-## Key Features
+- "Create a domain and a data element for the order status, with the fixed values Open, Released and Closed."
+- "Translate the messages of message class `ZORDER` to German."
+- "Run the ATC checks for my transport request and summarize the findings."
+- "Which runtime errors occurred today, and what caused them?"
 
-- **AI-Agent Optimized**: Designed specifically for function calling by AI assistants
-- **Comprehensive DDIC Coverage**: Support for many ABAP Dictionary objects
-- **Translation Tools**: Translation management for a variety of texts and labels
-- **Transport Management**: Transport request management tools
+> [!WARNING]
+> These tools can change code, delete objects, modify table data, send emails and release transport requests. Use them in development systems only, and read [Security](#security) before you start.
 
-## Available Tools
+## Contents
 
-### ABAP Dictionary (DDIC) Management
+- [How it works](#how-it-works)
+- [Available tools](#available-tools)
+- [Getting started](#getting-started)
+- [Agent instructions](#agent-instructions)
+- [Security](#security)
+- [Help and feedback](#help-and-feedback)
+- [License](#license)
 
-- **Domains** (`YCL_AAI_FC_DOMAIN_TOOLS`)
-  - Read, search, create, update, delete domains
-  - Manage fixed values
-  - Manage translations for domain fixed values
+## How it works
 
-- **Data Elements** (`YCL_AAI_FC_DATA_ELEMENT_TOOLS`)
-  - Read, search, create, update, delete data elements with built-in types or domain references
-  - Manage translations for data element labels
+```mermaid
+flowchart LR
+    U[User] --> A
+    M[MCP client] -->|stdio| S[abap-mcp-server]
+    S -->|HTTP| R
 
-- **Structures** (`YCL_AAI_FC_STRUCTURE_TOOLS`)
-  - Read, search, create, update, delete structures
+    subgraph SAP[SAP system]
+        A[yaai<br/>AI agents] --> E[yaai_fc<br/>tool logic]
+        R[yaai_mcp<br/>REST endpoints] --> E
+        E --> F[ABAP objects<br/>and data]
+    end
 
-- **Tables** (`YCL_AAI_FC_TABLE_TOOLS`)
-  - Read, search, create, update, delete transparent tables
-  - Manage technical settings (data class, size category)
-
-- **Table Types** (`YCL_AAI_FC_TABLE_TYPE_TOOLS`)
-  - Read, search, create, update, delete table types
-
-- **CDS views** (`YCL_AAI_FC_CDS_TOOLS`)
-  - Read, search, create, update, delete CDS views
-
-### SQL Tools
-
-- **SQL** (`YCL_AAI_FC_SQL_TOOLS`)
-  - Perform SELECT, INSERT, UPDATE and DELETE statements on the SAP system
-
-### Development Artifacts
-
-- **Message Classes** (`YCL_AAI_FC_MESSAGE_CLASS_TOOLS`)
-  - Create and manage message classes
-  - Add, update, and delete messages
-  - Handle message translations across languages
-
-- **Transactions** (`YCL_AAI_FC_TRANSACTION_TOOLS`)
-  - Read, search, create, translate ABAP Transactions (Report and Dialog types)
-
-### Transport Management
-
-- **Transport Requests** (`YCL_AAI_FC_TRANSPORT_TOOLS`)
-  - Create workbench and customizing requests
-  - Search and read transport request details
-
-### ABAP Source Code Tools
-
-- **ABAP Class** (`YCL_AAI_FC_OO_CLASS_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Classes
-
-- **ABAP Interface** (`YCL_AAI_FC_OO_INTERFACE_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Interfaces
-
-- **ABAP Program** (`YCL_AAI_FC_PROGRAM_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Programs
-
-- **ABAP Include** (`YCL_AAI_FC_INCLUDE_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Includes
-
-- **Text Pools** (`YCL_AAI_FC_TEXT_POOL_TOOLS`)
-  - Manage text symbols for programs/reports
-  - Manage translations for text symbols and selection texts
-
-- **ABAP Function Group** (`YCL_AAI_FC_FUNC_GROUP_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Function Groups
-
-- **ABAP Function Module** (`YCL_AAI_FC_FUNC_MODULE_TOOLS`)
-  - Read, search, create, update, check, activate ABAP Function Modules
-
-### ABAP Runtime Errors (ST22)
-
-- **ABAP Runtime Errors** (`YCL_AAI_FC_RUNTIME_ERROR_TOOLS`)
-  - Get ABAP runtime errors (ST22)
-
-### ABAP Test Cockpit (ATC) and Code Inspector Tools
-
-- **ATC Tools** (`YCL_AAI_FC_ATC_TOOLS`)
-  - Execute ATC Run for all objects included in a given transport request
-  - Get the results of a previously executed ATC Run for a given transport request
-
-- **Code Inspector Tools** (`YCL_AAI_FC_CI_TOOLS`)
-  - Execute a Code Inspector inspection for all objects included in a given transport request
-  - Get the results of a previously executed Code Inspector inspection for a given transport request
-
-### Email Tools
-
-- **Email Tools** (`YCL_AAI_FC_EMAIL_TOOLS`)
-  - Send Email
-
-## Architecture
-
-The library follows a modular architecture with dedicated classes for each tool category:
-
-```
-Classes
-├── YCL_AAI_FC_DOMAIN_TOOLS         # Domain management
-├── YCL_AAI_FC_DATA_ELEMENT_TOOLS   # Data element management
-├── YCL_AAI_FC_STRUCTURE_TOOLS      # Structure management
-├── YCL_AAI_FC_TABLE_TOOLS          # Table management
-├── YCL_AAI_FC_TABLE_TYPE_TOOLS     # Table type management
-├── YCL_AAI_FC_CDS_TOOLS            # CDS view management
-├── YCL_AAI_FC_SQL_TOOLS            # SQL
-├── YCL_AAI_FC_MESSAGE_CLASS_TOOLS  # Message class management
-├── YCL_AAI_FC_TEXT_POOL_TOOLS      # Text pool management
-└── YCL_AAI_FC_TRANSPORT_TOOLS      # Transport request management
-└── YCL_AAI_FC_OO_CLASS_TOOLS       # ABAP Class
-└── YCL_AAI_FC_OO_INTERFACE_TOOLS   # ABAP Interface
-└── YCL_AAI_FC_OO_PROGRAM_TOOLS     # ABAP Program
-└── YCL_AAI_FC_OO_INCLUDE_TOOLS     # ABAP Include
-└── YCL_AAI_FC_TRANSACTION_TOOLS    # ABAP Transaction
-└── YCL_AAI_FC_OO_FUNC_MODULE_TOOLS # ABAP Function Module
-└── YCL_AAI_FC_FUNC_GROUP_TOOLS     # ABAP Function Group
-└── YCL_AAI_FC_ABAP_ACTIVATE        # ABAP Mass Activation 
-└── YCL_AAI_FC_RUNTIME_ERROR_TOOLS  # ABAP Runtime Errors
-└── YCL_AAI_FC_ATC_TOOLS            # ABAP Test Cockpit (ATC)
-└── YCL_AAI_FC_CI_TOOLS             # Code Inspector
-└── YCL_AAI_FC_EMAIL_TOOLS          # Send Email 
+    A <-->|API| L[LLM]
 ```
 
-## Usage through MCP clients
+| Component | Role |
+|---|---|
+| [yaai](https://github.com/christianjianelli/yaai) | Base package, with the LLM connections, the agent framework and the tool table `YAAI_TOOL` |
+| **yaai_fc** (this repository) | One class per tool area |
+| [yaai_mcp](https://github.com/christianjianelli/yaai_mcp) | Optional. Exposes the tools as REST endpoints |
+| [abap-mcp-server](https://github.com/christianjianelli/abap-mcp-server) | Optional. Makes the REST endpoints available to MCP clients |
 
-The tools available in this library can also be used through MCP clients, although they are not directly exposed. To use them via an MCP client, you must install the [ABAP AI tools - MCP tools](https://github.com/christianjianelli/yaai_mcp) library on your SAP backend and the [abap-mcp-server](https://github.com/christianjianelli/abap-mcp-server) on your local machine.
+In an agent, the LLM decides which tool to call. The yaai framework calls the corresponding ABAP method and returns its text response to the LLM, including any error message.
 
-## Usage for AI Agents
+## Available tools
 
-This library is designed for AI assistants to perform tasks through function calling. Each tool provides a simple and intuitive interface that requires minimal documentation for AI agents to learn how to use them.
+The tables show the tools for agents built with yaai. The setup class registers all of them. For MCP clients, see the [yaai_mcp tool list](https://github.com/christianjianelli/yaai_mcp#available-tools).
 
-### Usage with ABAP AI tools
+### ABAP code
 
-When used with the [ABAP AI tools](https://github.com/christianjianelli/yaai):
+| Object | Read | Search | Create | Update | Check | Activate | Class |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|---|
+| Class | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_OO_CLASS_TOOLS` |
+| Interface | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_OO_INTERFACE_TOOLS` |
+| Program | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_PROGRAM_TOOLS` |
+| Include | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_INCLUDE_TOOLS` |
+| Function group | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_FUNC_GROUP_TOOLS` |
+| Function module | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_FUNC_MODULE_TOOLS` |
 
-1. AI agents can discover available functions through the tool registry
-2. AI agents can request detailed documentation for the tools they need to use
-3. Operations return results with success/failure status, providing clear and actionable feedback for the AI agent
+### ABAP Dictionary and CDS
 
-## Installation
-Please read the [installation instructions](./docs/installation.md).
+| Object | Read | Search | Create | Update | Delete | Translate | Check | Activate | Class |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
+| [Domain](docs/instructions/ddic-domain-tools.md), including fixed values | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DOMAIN_TOOLS` |
+| [Data element](docs/instructions/ddic-data-element-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DATA_ELEMENT_TOOLS` |
+| [Structure](docs/instructions/ddic-structure-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_STRUCTURE_TOOLS` |
+| [Database table](docs/instructions/ddic-table-tools.md), including technical settings | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TOOLS` |
+| [Table type](docs/instructions/ddic-table-type-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TYPE_TOOLS` |
+| CDS view | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | `YCL_AAI_FC_CDS_TOOLS` |
 
-## 🐞 Found a bug?
+### Messages, texts and transactions
 
-If something doesn't work as expected, please don't give up on ABAP AI tools!
+| Object | Read | Search | Create | Update | Delete | Translate | Class |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|---|
+| [Message class](docs/instructions/message-class-tools.md) | ✓ | ✓ | ✓ | ✓ | | | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
+| [Message](docs/instructions/message-class-tools.md) | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
+| [Text pool](docs/instructions/text-pool-tools.md) of a program | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_TEXT_POOL_TOOLS` |
+| Transaction (report and dialog) | ✓ | ✓ | ✓ | | ✓ | ✓ | `YCL_AAI_FC_TRANSACTION_TOOLS` |
 
-If you encounter a bug, I'd really appreciate it if you could open a [GitHub Issue](https://github.com/christianjianelli/yaai_fc/issues/new). Even if you're not sure whether it's actually a bug, I'd much rather hear about it than have you stop using the project.
+### Activation, versions and transports
 
-You don't need to investigate the cause first, just describe what you were trying to do and what happened instead.
+| Area | What the agent can do | Class |
+|---|---|---|
+| [Transport requests](docs/instructions/transport-request-tools.md) | Create, read, search, change the description, release, and find the current request of an object | `YCL_AAI_FC_TRANSPORT_TOOLS` |
+| Mass activation | Activate a list of objects or all objects in a transport request, and list the supported object types | `YCL_AAI_FC_ABAP_ACTIVATE` |
+| Version history | List the versions of an object and read any of them | `YCL_AAI_FC_VERSION_TOOLS` |
 
-Your bug report helps improve ABAP AI tools for everyone.
+### Quality, SQL and email
 
-👉 **Report a bug:** https://github.com/christianjianelli/yaai_fc/issues/new
+| Area | What the agent can do | Class |
+|---|---|---|
+| ABAP Test Cockpit (ATC) | Check all objects in a transport request and get the results | `YCL_AAI_FC_ATC_TOOLS` |
+| Code Inspector | Check all objects in a transport request, directly or as a background job, and get the status and results | `YCL_AAI_FC_CI_TOOLS` |
+| Runtime errors (ST22) | Get the runtime errors of a given date and time range | `YCL_AAI_FC_RUNTIME_ERROR_TOOLS` |
+| SQL | SELECT, INSERT, UPDATE and DELETE on [whitelisted tables](#sql-whitelists) | `YCL_AAI_FC_SQL_TOOLS` |
+| Email | Send an email, optionally with attachments | `YCL_AAI_FC_EMAIL_TOOLS` |
 
-## ❓ Need Help?
+## Getting started
 
-If you have a question, need help getting started, need help using ABAP AI tools, or aren't sure whether you've found a bug, feel free to start a GitHub [Discussion](https://github.com/christianjianelli/yaai_fc/discussions). If you've confirmed it's a bug, please open a GitHub [Issue](https://github.com/christianjianelli/yaai_fc/issues) instead.
+### 1. Check the requirements
 
-I'm happy to help, and your questions often inspire improvements to both the documentation and the project itself.
+- An SAP development system with ABAP 7.52 or higher
+- [abapGit](https://docs.abapgit.org/)
+- Developer authorizations in that system
 
-- 🤔 **Need help or have a question?** Ask in [Discussions](https://github.com/christianjianelli/yaai_fc/discussions).
-- 💡 **Want to suggest an improvement?** Share your idea in [Discussions](https://github.com/christianjianelli/yaai_fc/discussions).
+### 2. Install the ABAP packages
 
-## Tools Documentation
+Install the packages with abapGit in this order:
 
-Detailed documentation for each tool is available in the `docs/instructions/` directory:
+1. [yaai](https://github.com/christianjianelli/yaai) - ABAP AI tools
+2. yaai_fc - this repository, see the [installation guide](docs/installation.md)
 
-### ABAP Dictionary (DDIC) Management
+### 3. Connect your agent or MCP client
 
-- [Domain Tools](docs/instructions/ddic-domain-tools.md)
-- [Data Element Tools](docs/instructions/ddic-data-element-tools.md)
-- [Structure Tools](docs/instructions/ddic-structure-tools.md)
-- [Table Tools](docs/instructions/ddic-table-tools.md)
-- [Table Type Tools](docs/instructions/ddic-table-type-tools.md)
-- CDS View Tools
+**To use the tools in an agent built with yaai:**
 
-### SQL Tools
+1. Open the class `YCL_AAI_FC_TOOLS_INITIAL_SETUP` in Eclipse and run it with F9. It registers all tools in the table `YAAI_TOOL`.
+2. Assign the tools you need to your agent. The [ABAP AI tools Cockpit](https://github.com/christianjianelli/yaai_cockpit) gives you a user interface for this.
 
-- SQL Tools
+You can also register tools directly in your ABAP code. This example uses the Anthropic API; the other APIs work in the same way, see [Function calling](https://github.com/christianjianelli/yaai/blob/main/docs/function_calling.md):
 
-### Development Artifacts
+```abap
+DATA(lo_function_calling) = NEW ycl_aai_func_call_anthropic( ).
 
-- [Message Class Tools](docs/instructions/message-class-tools.md)
-- Transaction Tools
+lo_function_calling->add_methods( VALUE #(
+  ( class_name  = 'ycl_aai_fc_domain_tools'
+    method_name = 'read'
+    description = 'Retrieves the details of an existing domain.' ) ) ).
 
-### ABAP Source Code Tools
+" lo_aai_anthropic is your instance of the Anthropic API class
+lo_aai_anthropic->bind_tools( lo_function_calling ).
+```
 
-- Class Tools
-- Interface Tools
-- Program Tools
-- Include Tools
-- [Text Pool Tools](docs/instructions/text-pool-tools.md)
-- Function Group Tools
-- Function Module Tools
+**To use the tools from an MCP client**, continue with the [yaai_mcp setup](https://github.com/christianjianelli/yaai_mcp#getting-started). You don't need to run the setup class for this.
 
-### Transport Management
+To test the connection, ask your assistant: "Read the domain `MANDT`."
 
-- [Transport Request Tools](docs/instructions/transport-request-tools.md)
+## Agent instructions
 
-### ABAP Runtime Errors (ST22)
+The folder [docs/instructions](docs/instructions) contains texts that you can give to your agents:
 
-- Runtime Errors Tools
+- **System instructions** for a [DDIC agent](docs/instructions/system-instructions-ddic-agent.md) and an [ABAP translation agent](docs/instructions/system-instructions-abap-translation-agent.md)
+- **Tool guides** that explain the operations and rules of a tool area. They are linked in the [tables above](#available-tools).
 
-### ABAP Test Cockpit (ATC) and Code Inspector Tools
+## Security
 
-- ATC Tools
-- Code Inspector Tools
+- **Use development systems only.** Never transport this package to a production system.
+- **Use a user with limited authorizations.** The tools run with the SAP user of the session that calls them. Not every tool performs its own authorization check, so don't rely on the tools to restrict what that user can do.
+- **Give each agent only the tools it needs.** A translation agent, for example, has no use for the SQL tools.
+- **Require approval for critical tools.** In yaai, set the field `APPROVAL` in the table `YAAI_TOOL` for tools that should wait for the user's approval, especially deletions, SQL changes and emails.
 
-### Emails
+### SQL whitelists
 
-- Send Email Tool
+The SQL tools don't accept raw SQL, and they can only access tables that you have whitelisted. Without a whitelist, access is denied.
+
+There is one whitelist per operation. Maintain them as selection options in transaction `STVARV`:
+
+| Operation | Selection option |
+|---|---|
+| SELECT | `YAAI_FC_SQL_READ_WHITELIST` |
+| INSERT | `YAAI_FC_SQL_INSERT_WHITELIST` |
+| UPDATE | `YAAI_FC_SQL_UPDATE_WHITELIST` |
+| DELETE | `YAAI_FC_SQL_DELETE_WHITELIST` |
+
+For example, an entry with sign `I`, option `EQ` and low value `SFLIGHT` allows the table `SFLIGHT`. Patterns, intervals and exclusions also work, but at least one entry must have the sign `I`.
+
+A SELECT returns up to 100 rows. An UPDATE or DELETE that matches more than 100 rows is rejected, and nothing is changed.
+
+MCP clients use separate whitelists, see [yaai_mcp](https://github.com/christianjianelli/yaai_mcp#sql-whitelists).
+
+## Help and feedback
+
+Found a bug? Please open a [GitHub issue](https://github.com/christianjianelli/yaai_fc/issues), even if you're not sure that it is one. Describe what you were trying to do and what happened instead.
+
+For questions and ideas, start a [discussion](https://github.com/christianjianelli/yaai_fc/discussions).
+
+## License
+
+Released under the [MIT License](LICENSE). The software is provided "as is", without warranty of any kind.
