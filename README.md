@@ -72,27 +72,27 @@ The tables show the tools for agents built with yaai. The setup class registers 
 
 | Object | Read | Search | Create | Update | Delete | Translate | Check | Activate | Class |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| [Domain](docs/instructions/ddic-domain-tools.md), including fixed values | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DOMAIN_TOOLS` |
-| [Data element](docs/instructions/ddic-data-element-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DATA_ELEMENT_TOOLS` |
-| [Structure](docs/instructions/ddic-structure-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_STRUCTURE_TOOLS` |
-| [Database table](docs/instructions/ddic-table-tools.md), including technical settings | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TOOLS` |
-| [Table type](docs/instructions/ddic-table-type-tools.md) | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TYPE_TOOLS` |
+| Domain, including fixed values | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DOMAIN_TOOLS` |
+| Data element | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | `YCL_AAI_FC_DATA_ELEMENT_TOOLS` |
+| Structure | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_STRUCTURE_TOOLS` |
+| Database table, including technical settings | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TOOLS` |
+| Table type | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TYPE_TOOLS` |
 | CDS view | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | `YCL_AAI_FC_CDS_TOOLS` |
 
 ### Messages, texts and transactions
 
 | Object | Read | Search | Create | Update | Delete | Translate | Class |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|---|
-| [Message class](docs/instructions/message-class-tools.md) | ✓ | ✓ | ✓ | ✓ | | | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
-| [Message](docs/instructions/message-class-tools.md) | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
-| [Text pool](docs/instructions/text-pool-tools.md) of a program | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_TEXT_POOL_TOOLS` |
+| Message class | ✓ | ✓ | ✓ | ✓ | | | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
+| Message | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
+| Text pool of a program | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_TEXT_POOL_TOOLS` |
 | Transaction (report and dialog) | ✓ | ✓ | ✓ | | ✓ | ✓ | `YCL_AAI_FC_TRANSACTION_TOOLS` |
 
 ### Activation, versions and transports
 
 | Area | What the agent can do | Class |
 |---|---|---|
-| [Transport requests](docs/instructions/transport-request-tools.md) | Create, read, search, change the description, release, and find the current request of an object | `YCL_AAI_FC_TRANSPORT_TOOLS` |
+| Transport requests | Create, read, search, change the description, release, and find the current request of an object | `YCL_AAI_FC_TRANSPORT_TOOLS` |
 | Mass activation | Activate a list of objects or all objects in a transport request, and list the supported object types | `YCL_AAI_FC_ABAP_ACTIVATE` |
 | Version history | List the versions of an object and read any of them | `YCL_AAI_FC_VERSION_TOOLS` |
 
@@ -151,7 +151,7 @@ To test the connection, ask your assistant: "Read the domain `MANDT`."
 The folder [docs/instructions](docs/instructions) contains texts that you can give to your agents:
 
 - **System instructions** for a [DDIC agent](docs/instructions/system-instructions-ddic-agent.md) and an [ABAP translation agent](docs/instructions/system-instructions-abap-translation-agent.md)
-- **Tool guides** that explain the operations and rules of a tool area. They are linked in the [tables above](#available-tools).
+- **Tool guides** that explain the operations and rules of a tool area.
 
 ## Security
 
