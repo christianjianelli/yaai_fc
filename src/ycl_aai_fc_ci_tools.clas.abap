@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_ci_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS run_inspection
       IMPORTING
                 i_transport_request TYPE yde_aai_fc_transport_request
@@ -427,50 +425,6 @@ CLASS ycl_aai_fc_ci_tools IMPLEMENTATION.
         r_response = |Inspection { l_transport_request } current status is 'planned'|.
 
     ENDCASE.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_run_inspection) = abap_false.
-
-    DATA(l_run_inspection_via_job) = abap_false.
-
-    DATA(l_get_inspection_status) = abap_true.
-
-    DATA(l_get_inspection_results) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_run_inspection.
-
-        l_response = me->run_inspection(
-          EXPORTING
-            i_transport_request = 'NPLK900129'
-            i_check_variant     = 'DEFAULT'
-        ).
-
-      WHEN l_run_inspection_via_job.
-
-        me->run_inspection_via_job(
-          EXPORTING
-            i_transport_request = 'NPLK900129'
-            i_check_variant     = 'DEFAULT'
-        ).
-
-      WHEN l_get_inspection_status.
-
-        l_response = me->get_inspection_status( 'NPLK900129' ).
-
-      WHEN l_get_inspection_results.
-
-        l_response = me->get_inspection_results( 'NPLK900129' ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

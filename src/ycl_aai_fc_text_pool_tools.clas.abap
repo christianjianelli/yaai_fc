@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_text_pool_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'PROG'.
 
@@ -562,69 +560,6 @@ CLASS ycl_aai_fc_text_pool_tools IMPLEMENTATION.
     ENDIF.
 
     r_response = |Text elements for report/program { l_program_name } translated successfully to language { l_language }.|.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_true.
-    DATA(l_update) = abap_false.
-    DATA(l_delete) = abap_false.
-    DATA(l_translate) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-                       i_program_name      = 'ZCHRJS25'
-                       i_transport_request = 'NPLK900137'
-                       i_t_text_elements   = VALUE #( ( key = '008' text = 'Text symbol 008' ) )
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read( i_program_name = 'ZCHRJS25' i_language = 'E' ).
-
-      WHEN l_update.
-
-        l_response = me->update(
-                       i_program_name      = 'ZCHRJS25'
-                       i_transport_request = 'NPLK900137'
-                       i_t_text_elements   = VALUE #( ( key = '005' text = 'Text Symbol 5' )
-                                                      ( key = '006' text = 'Text Symbol 6' ) )
-                     ).
-
-      WHEN l_delete.
-
-        l_response = me->delete(
-                       i_program_name      = 'ZCHRJS25'
-                       i_text_element_key  = '008'
-                       i_transport_request = 'NPLK900137'
-                     ).
-
-      WHEN l_translate.
-
-        l_response = me->translate(
-                       i_program_name      = 'ZCHRJS25'
-                       i_language          = 'P'
-                       i_transport_request = 'NPLK900137'
-                       i_t_text_elements   = VALUE #( ( key = '001' text = 'Símbolo de texto 1' )
-                                                      ( key = '002' text = 'Símbolo de texto 2' )
-                                                      ( key = '003' text = 'Símbolo de texto 3' )
-                                                      ( key = '004' text = 'Símbolo de texto 4' )
-                                                      ( key = '005' text = 'Símbolo de texto 5' )
-                                                      ( key = '006' text = 'Símbolo de texto 6' )
-                                                      ( key = '007' text = 'Símbolo de texto 7' ) )
-                     ).
-
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

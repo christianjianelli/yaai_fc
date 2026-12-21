@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_message_class_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'MSAG'.
 
@@ -769,121 +767,6 @@ CLASS ycl_aai_fc_message_class_tools IMPLEMENTATION.
       l_msgnr = l_msgnr + 1.
 
     ENDDO.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_update) = abap_true.
-    DATA(l_read_all_messages) = abap_false.
-    DATA(l_add_message) = abap_false.
-    DATA(l_update_message) = abap_false.
-    DATA(l_delete_message) = abap_false.
-    DATA(l_get_next) = abap_false.
-    DATA(l_get_translation) = abap_false.
-    DATA(l_set_translation) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-          EXPORTING
-            i_message_class     = 'ZMSG001'
-            i_description       = 'Testing ADT API'
-            i_package           = 'Z001'
-            i_transport_request = 'NPLK900137'
-        ).
-
-      WHEN l_read.
-
-        l_response = me->read(
-          EXPORTING
-            i_message_class = 'ZMSG002'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-          EXPORTING
-            i_package = 'Z001'
-        ).
-
-      WHEN l_update.
-
-        l_response = me->update(
-          EXPORTING
-            i_message_class     = 'ZMSG002'
-            i_description       = 'Testing API update 2'
-            i_transport_request = 'NPLK900125'
-        ).
-
-      WHEN l_add_message.
-
-        l_response = me->add_message(
-                       i_message_class     = 'ZMSG001'
-*                       i_message_number    = '003'
-                       i_message_text      = 'Testing ADT API 2'
-                       i_transport_request = 'NPLK900137'
-                     ).
-
-      WHEN l_update_message.
-
-        l_response = me->update_message(
-                       i_message_class     = 'ZMSG001'
-                       i_message_number    = '003'
-                       i_message_text      = 'Testing ADT API 2'
-                       i_transport_request = 'NPLK900137'
-                     ).
-
-      WHEN l_read_all_messages.
-
-        l_response = me->read_all_messages( i_message_class = 'ZMSG001' ).
-
-      WHEN l_delete_message.
-
-        l_response = me->delete_message(
-                       i_message_class     = 'ZMSG001'
-                       i_message_number    = '002'
-                       i_transport_request = 'NPLK900137'
-                     ).
-
-      WHEN l_get_next.
-
-        DATA(l_msgno) = me->_get_next_number( 'ZMSG001' ).
-
-        l_response = l_msgno.
-
-      WHEN l_get_translation.
-
-        l_response = me->get_translation( i_message_class = 'ZMSG001' i_language = 'P' ).
-
-      WHEN l_set_translation.
-
-        l_response = me->set_translation(
-                       i_message_class     = 'ZMSG001'
-                       i_message_number    = '001'
-                       i_language          = 'P'
-                       i_message_text      = 'Testando a API do ADT'
-                       i_transport_request = 'NPLK900137'
-                     ).
-
-*        l_response = me->set_translation(
-*                       i_message_class     = 'ZMSG001'
-*                       i_message_number    = '001'
-*                       i_language          = 'S'
-*                       i_message_text      = 'Pruebas de la API de ADT'
-*                       i_transport_request = 'NPLK900137'
-*                     ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

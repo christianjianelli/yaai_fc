@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_atc_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS c_error TYPE string VALUE 'Error while creating the ATC Run'.
 
     METHODS run
@@ -342,36 +340,6 @@ CLASS ycl_aai_fc_atc_tools IMPLEMENTATION.
       r_response = r_response && <ls_finding>-col.
 
     ENDLOOP.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_run) = abap_true.
-    DATA(l_get_results) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_run.
-
-        l_response = me->run(
-          EXPORTING
-            i_transport_request = 'NPLK900129'
-            i_check_variant     = 'DEFAULT'
-        ).
-
-      WHEN l_get_results.
-
-        l_response = me->get_results(
-          EXPORTING
-            i_transport_request = 'NPLK900129'
-        ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

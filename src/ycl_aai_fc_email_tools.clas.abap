@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_email_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS send_mail
       IMPORTING
                 i_recipient       TYPE yde_aai_fc_email_recipient
@@ -99,23 +97,6 @@ CLASS ycl_aai_fc_email_tools IMPLEMENTATION.
         r_response = |Error sending email for { i_recipient }, subject: { i_subject }, error: { lx_bcs->get_text( ) }|.
 
     ENDTRY.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_recipient TYPE string.
-
-    DATA(l_response) = me->send_mail(
-                         i_recipient     = l_recipient
-*                         i_cc            =
-                         i_subject       = 'Test'
-                         i_body          = 'Test'
-                         i_type          = 'RAW'
-                         i_t_attachments = VALUE #( ( filename = 'doc.md' file_content = 'IyBtYXJrZG93biBjb250ZW50' ) )
-                       ).
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

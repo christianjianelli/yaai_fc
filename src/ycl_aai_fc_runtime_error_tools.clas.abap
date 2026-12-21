@@ -24,8 +24,6 @@ CLASS ycl_aai_fc_runtime_error_tools DEFINITION
 
            ty_dumpinfo_t TYPE STANDARD TABLE OF ty_dumpinfo_s.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS get_runtime_errors
       IMPORTING
                 i_date            TYPE yde_aai_fc_date
@@ -378,28 +376,6 @@ CLASS ycl_aai_fc_runtime_error_tools IMPLEMENTATION.
       e_start_line = l_start_line.
       e_end_line = l_end_line.
     ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_get_runtime_errors) = abap_true.
-
-    CASE abap_true.
-
-      WHEN l_get_runtime_errors.
-
-        l_response = me->get_runtime_errors(
-                       i_date = '20260513'
-                       i_time_from = '070000'
-                       i_time_to   = '080000'
-                     ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

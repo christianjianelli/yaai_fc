@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_oo_interface_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid  VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'INTF',
                mc_uri    TYPE string      VALUE '/sap/bc/adt/oo/interfaces'.
@@ -1100,93 +1098,6 @@ CLASS ycl_aai_fc_oo_interface_tools IMPLEMENTATION.
         p_xmsg                    = lt_messages.
 
     r_is_active = boolc( lt_messages IS INITIAL ).
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-    DATA l_source   TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_get_properties) = abap_false.
-    DATA(l_update) = abap_true.
-    DATA(l_check) = abap_false.
-    DATA(l_activate) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_read.
-
-        l_response = me->read(
-          EXPORTING
-            i_interface_name = 'ZIF_TEST_CREATE_FC_03'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-          EXPORTING
-            i_package = 'Z001'
-        ).
-
-      WHEN l_get_properties.
-
-*        l_response = me->get_properties(
-*          EXPORTING
-*            i_interface_name = 'ZIF_TEST_CREATE_FC_03'
-*        ).
-
-        me->_get_properties(
-          EXPORTING
-            i_interface_name = 'ZIF_TEST_CREATE_FC_03'
-*          IMPORTING
-*            e_error_message  =
-*            e_s_intf_data    =
-        ).
-
-      WHEN l_create.
-
-        l_response = me->create( i_interface_name    = 'ZIF_TEST_CREATE_FC_03'
-                                 i_short_description = 'Test create tool'
-                                 i_transport_request = 'NPLK900133'
-                                 i_package           = 'Z001'
-                               ).
-
-      WHEN l_check.
-
-        l_response = me->check_syntax(
-          EXPORTING
-            i_interface_name = 'ZIF_TEST_CREATE_FC_03' ).
-
-      WHEN l_activate.
-
-        l_response = me->activate(
-          EXPORTING
-            i_interface_name = 'ZIF_TEST_CREATE_FC_03' ).
-
-      WHEN l_update.
-
-        l_source = |INTERFACE ZIF_TEST_CREATE_FC_03{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source } PUBLIC .{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source }   METHODS test_m1{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source }     IMPORTING{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source }       i_val1 TYPE csequence{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source }       i_val2 TYPE csequence.{ cl_abap_char_utilities=>newline }{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source } ENDINTERFACE.{ cl_abap_char_utilities=>newline }|.
-
-        l_response = me->update( i_interface_name    = 'ZIF_TEST_CREATE_FC_03'
-                                 i_short_description = 'Test ADT API upd'
-                                 i_transport_request = 'NPLK900142'
-                                 i_source            = l_source
-                               ).
-
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

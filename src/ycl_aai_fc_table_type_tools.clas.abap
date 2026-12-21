@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_table_type_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid  VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'TTYP'.
 
@@ -907,58 +905,6 @@ CLASS ycl_aai_fc_table_type_tools IMPLEMENTATION.
       e_response = |Table type { i_table_type_name } has a row kind not supported by this tool. Only DDIC Structures are supported as row type.|.
       RETURN.
     ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_true.
-    DATA(l_update) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_delete) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-                       i_table_type_name   = 'ZTT_TEST_DDIF_TTYP_PUT'
-                       i_short_description = 'Test DDIF_TTYP_PUT'
-                       i_rowtype           = 'ZST_LVL_1'
-                       i_transport_request = 'NPLK900132'
-                       i_package           = 'Z001'
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read( i_table_type_name = 'ZTT_TEST_DDIF_TTYP_PUT' ).
-
-      WHEN l_update.
-
-        l_response = me->update(
-                       i_table_type_name   = 'ZTT_TEST_DDIF_TTYP_PUT'
-                       i_short_description = 'Test Upd'
-                       i_rowtype           = 'ZST_LVL_2'
-                       i_transport_request = 'NPLK900133'
-                     ).
-
-      WHEN l_search.
-
-        l_response = me->search( i_package = 'YAAI' ).
-
-      WHEN l_delete.
-
-        l_response = me->delete(
-                       i_table_type_name   = 'ZTT_TEST_DDIF_TTYP_PUT'
-                       i_transport_request = 'NPLK900132'
-                     ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

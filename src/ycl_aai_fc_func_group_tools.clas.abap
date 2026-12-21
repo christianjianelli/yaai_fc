@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_func_group_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid  TYPE e071-pgmid  VALUE 'R3TR',
                mc_object TYPE e071-object VALUE 'FUGR',
                mc_uri    TYPE string      VALUE '/sap/bc/adt/functions/groups'.
@@ -1020,54 +1018,4 @@ CLASS ycl_aai_fc_func_group_tools IMPLEMENTATION.
 
   ENDMETHOD.
 
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_read) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_create) = abap_false.
-    DATA(l_check_syntax) = abap_true.
-    DATA(l_activate) = abap_false.
-
-
-    CASE abap_true.
-
-      WHEN l_read.
-
-        l_response = me->read(
-          EXPORTING
-            i_function_group_name = 'ZFG_DEBUG_ADT'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-                       i_package             = 'Z001'
-*                       i_function_group_name =
-**                       i_short_description   =
-                     ).
-
-      WHEN l_create.
-
-        l_response = me->create( i_function_group_name = 'ZFG_YAAI_FC_TST1'
-                                 i_short_description   = 'Test create tool'
-                                 i_transport_request   = 'NPLK900125'
-                                 i_package             = 'Z001'
-                               ).
-
-      WHEN l_check_syntax.
-
-        l_response = me->check_syntax( i_function_group_name = 'ZFG_DEBUG_ADT' ).
-
-      WHEN l_activate.
-
-        l_response = me->activate( i_function_group_name = 'ZFG_DEBUG_ADT' ).
-
-
-    ENDCASE.
-
-    out->write( l_response ).
-
-  ENDMETHOD.
 ENDCLASS.

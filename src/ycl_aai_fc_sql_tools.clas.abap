@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_sql_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS constructor.
 
     " SQL text is not supported in any parameter, see YCL_AAI_FC_SQL_EXECUTOR.
@@ -102,35 +100,6 @@ CLASS ycl_aai_fc_sql_tools IMPLEMENTATION.
       r_response = i_result-text.
     ELSE.
       r_response = |Error. { i_result-text }|.
-    ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_query) = abap_true.
-
-    CASE abap_true.
-
-      WHEN l_query.
-
-        me->execute_sql_query(
-          EXPORTING
-            i_database_table = 'YAAI_API'
-            i_fieldlist      = 'ID, BASE_URL'
-            i_where_clause   = '[{"field":"ID","operator":"<>","value":""}]'
-          RECEIVING
-            r_response       = l_response
-        ).
-
-    ENDCASE.
-
-    IF l_response IS NOT INITIAL.
-
-      out->write( l_response ).
-
     ENDIF.
 
   ENDMETHOD.

@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_abap_activate DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS get_allowed_object_types
       RETURNING VALUE(r_response) TYPE string.
 
@@ -612,38 +610,6 @@ CLASS ycl_aai_fc_abap_activate IMPLEMENTATION.
                                 i_object_type = ycl_aai_fc_cds_tools=>mc_object
                            THEN abap_true
                            ELSE abap_false ).
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_mass_activate) = abap_false.
-    DATA(l_transp_request_activate) = abap_true.
-    DATA(l_allowed_object_types) = abap_false.
-
-    CASE abap_true.
-
-      WHEN l_allowed_object_types.
-
-        l_response = me->get_allowed_object_types( ).
-
-      WHEN l_mass_activate.
-
-        l_response = me->mass_activation( i_t_objects = VALUE #( ( object = 'DOMA' obj_name = 'ZDO_TEST_DDIF_DOMA_PUT' )
-                                                                 ( object = 'DDLS' obj_name = 'ZI_TEST_XYZ' )
-                                                                 ( object = 'PROG' obj_name = 'ZTESTTOOL1' ) ) ).
-
-      WHEN l_transp_request_activate.
-
-        l_response = me->mass_activation_transp_request( i_transport_request = 'NPLK900125' ).
-
-    ENDCASE.
-
-    IF l_response IS NOT INITIAL.
-      out->write( l_response ).
-    ENDIF.
 
   ENDMETHOD.
 

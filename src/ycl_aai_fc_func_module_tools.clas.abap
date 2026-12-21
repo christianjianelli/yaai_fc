@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_func_module_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_pgmid           TYPE e071-pgmid  VALUE 'R3TR',
                mc_object          TYPE e071-object VALUE 'FUGR',
                mc_object_function TYPE e071-object VALUE 'FUNC',
@@ -1108,119 +1106,6 @@ CLASS ycl_aai_fc_func_module_tools IMPLEMENTATION.
       CATCH cx_transformation_error.
         RETURN.
     ENDTRY.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-    DATA l_source TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_update) = abap_false.
-    DATA(l_check) = abap_false.
-    DATA(l_activate) = abap_true.
-    DATA(l_get_function_group) = abap_false.
-    DATA(l_get_source_code) = abap_false.
-    DATA(l_get_properties) = abap_false.
-
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-                       i_function_module   = 'Z_F_YAAI_FC_TST1_2'
-                       i_short_description = 'ADT API Test'
-                       i_function_group    = 'ZFG_YAAI_FC_TST1'
-                       i_transport_request = 'NPLK900125'
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read(
-          EXPORTING
-            i_function_module = 'RPY_FUNCTIONMODULE_READ_NEW'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-                       i_package           = '$TMP'
-*                       i_function_module   =
-*                       i_short_description =
-                     ).
-
-      WHEN l_update.
-
-        l_source = 'FUNCTION Z_F_YAAI_FC_TST1_2'.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }  IMPORTING|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }    i1 TYPE i|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }    i2 TYPE string|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }  EXPORTING|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }    e1 TYPE i.|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }    e1 = i1.|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }|.
-        l_source = |{ l_source }{ cl_abap_char_utilities=>newline }ENDFUNCTION.|.
-
-        l_response = me->update(
-                       i_function_module   = 'Z_F_YAAI_FC_TST1_2'
-*                       i_short_description =
-                       i_transport_request = 'NPLK900125'
-                       i_source            = l_source
-                     ).
-
-      WHEN l_get_function_group.
-
-        DATA(l_fg) = me->_get_function_group( i_function_module = 'Z_F_YAAI_FC_TST1_1' ).
-
-        l_response = l_fg.
-
-
-      WHEN l_get_source_code.
-
-        me->_get_source_code(
-          EXPORTING
-            i_function_module = 'Z_F_YAAI_FC_TST1_1'
-          IMPORTING
-            e_source          = l_response
-        ).
-
-      WHEN l_get_properties.
-
-        me->_get_properties(
-          EXPORTING
-            i_function_module = 'Z_F_YAAI_FC_TST1_1'
-          IMPORTING
-            e_error_message   = DATA(l_error_message)
-            e_s_func_data     = DATA(ls_func_data)
-        ).
-
-        IF l_error_message IS INITIAL.
-          l_response = ls_func_data-description.
-        ELSE.
-          l_response = l_error_message.
-        ENDIF.
-
-      WHEN l_check.
-
-        l_response = me->check_syntax(
-          EXPORTING
-            i_function_module = 'Z_F_YAAI_FC_TST1_1'
-        ).
-
-      WHEN l_activate.
-
-        l_response = me->activate(
-          EXPORTING
-            i_function_module = 'Z_F_YAAI_FC_TST1_1'
-        ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

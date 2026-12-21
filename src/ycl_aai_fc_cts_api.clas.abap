@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_cts_api DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     METHODS create
       IMPORTING
                 i_description              TYPE as4text
@@ -432,124 +430,6 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       RETURN.
 
     ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_false.
-    DATA(l_add_object) = abap_false.
-    DATA(l_sort_and_compress) = abap_false.
-    DATA(l_release)  = abap_false.
-    DATA(l_get_current_transp_request) = abap_true.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        DATA(l_transport_request) = me->create(
-          EXPORTING
-            i_description       = 'Test API'
-        ).
-
-        l_response = l_transport_request.
-
-      WHEN l_read.
-
-        me->read(
-          EXPORTING
-            i_transport_request = 'NPLK900129'
-          IMPORTING
-            e_s_header          = DATA(ls_header)
-            e_t_objects         = DATA(lt_objects)
-        ).
-
-        l_response = |{ ls_header-trkorr }  { ls_header-as4text } ( Number of objects: { lines( lt_objects ) })|.
-
-      WHEN l_add_object.
-
-        DATA lt_e071 TYPE trwbo_t_e071.
-
-        lt_e071 = VALUE #( ( trkorr = 'NPLK900133'
-                             pgmid = 'R3TR'
-                             object = 'DOMA'
-                             obj_name = 'ZDO_TEST_DDIF_DOMA_PUT3'
-                             lockflag = 'X' ) ).
-
-        me->add_object(
-          EXPORTING
-            i_transport_request = 'NPLK900133'
-          CHANGING
-            ch_t_e071           = lt_e071
-*            ch_t_e071k          =
-          RECEIVING
-            r_success           = DATA(l_success)
-        ).
-
-        IF l_success = abap_true.
-          l_response = 'Object was added to transport request'.
-        ELSE.
-          l_response = 'Object was NOT added to transport request'.
-        ENDIF.
-
-      WHEN l_sort_and_compress.
-
-        l_success = me->sort_and_compress( 'NPLK900126' ).
-
-        IF l_success = abap_true.
-          l_response = 'Transport request/task sorted and compressed.'.
-        ELSE.
-          l_response = 'Transport request/task sort and compress failed.'.
-        ENDIF.
-
-      WHEN l_release.
-
-        me->release(
-          EXPORTING
-            i_transport_request = 'NPLK900144'
-            i_test_mode = abap_false
-          IMPORTING
-            e_released = l_success
-            e_error = DATA(l_error)
-        ).
-
-        IF l_success = abap_true.
-          l_response = 'Transport request/task NPLK900144 released.'.
-        ELSE.
-          l_response = 'Transport request/task NPLK900144 release failed.'.
-          l_response = |{ l_response }{ cl_abap_char_utilities=>newline }{ l_error }|.
-        ENDIF.
-
-      WHEN l_get_current_transp_request.
-
-        me->get_current_transport_request(
-          EXPORTING
-            i_object_name       = 'YDE_AAI_TASK_STATUS'
-            i_pgmid             = 'R3TR'
-            i_object            = 'DTEL'
-          IMPORTING
-            e_transport_request = l_transport_request
-        ).
-
-        out->write( l_transport_request ).
-
-        me->get_current_transport_request(
-          EXPORTING
-            i_object_name       = 'ZDE_TEST_DDIF_DTEL_PUT3'
-            i_pgmid             = 'LANG'
-            i_object            = 'DTED'
-          IMPORTING
-            e_transport_request = l_transport_request
-        ).
-
-        out->write( l_transport_request ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 

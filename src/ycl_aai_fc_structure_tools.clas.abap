@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_structure_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     TYPES ty_dd03p_tt TYPE STANDARD TABLE OF dd03p WITH DEFAULT KEY.
 
     CONSTANTS: mc_pgmid    TYPE e071-pgmid  VALUE 'R3TR',
@@ -478,72 +476,6 @@ CLASS ycl_aai_fc_structure_tools IMPLEMENTATION.
     r_response = l_transport_request.
 
   ENDMETHOD.
-
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_true.
-    DATA(l_search) = abap_false.
-    DATA(l_update) = abap_false.
-    DATA(l_delete) = abap_false.
-
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-                       i_structure_name    = 'ZST_TEST_DDIF_TABL_PUT1'
-                       i_short_description = 'Test Structure Create tool'
-                       i_transport_request = 'NPLK900132'
-                       i_package           = 'Z001'
-                       i_t_components      = VALUE #( ( field_name = 'FIELD1' data_type = 'CHAR' length = '10' )
-                                                      ( field_name = 'FIELD2' data_type = 'STRING' )
-                                                      ( field_name = 'VAL' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURRENCY' )
-                                                      ( field_name = 'CURRENCY' data_element = 'WAERS' ) )
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read( 'YST_AAI_FC_STRUCT_FIELDS' ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-                       i_package           = 'YAAI_FC'
-*                       i_structure_name    =
-*                       i_short_description =
-                     ).
-
-      WHEN l_update.
-
-        l_response = me->update(
-                       i_structure_name    = 'ZST_TEST_DDIF_TABL_PUT1'
-                       i_short_description = 'Test Structure Create tool'
-                       i_transport_request = 'NPLK900132'
-                       i_t_components      = VALUE #( ( field_name = 'FIELD1' data_type = 'CHAR' length = '10' )
-                                                      ( field_name = 'FIELD2' deletion_flag = abap_true )
-                                                      ( field_name = 'VAL' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURRENCY' )
-                                                      ( field_name = 'CURRENCY' data_element = 'WAERS' )
-                                                      ( field_name = 'TOTAMT' data_type = 'CURR' length = '13' decimals = '2' ref_field = 'CURRENCY' ) )
-                     ).
-
-      WHEN l_delete.
-
-        l_response = me->delete(
-                       i_structure_name    = 'ZST_TEST_DDIF_TABL_PUT'
-                       i_transport_request = 'NPLK900132'
-                     ).
-
-    ENDCASE.
-
-    out->write( l_response ).
-
-  ENDMETHOD.
-
 
   METHOD is_active.
 

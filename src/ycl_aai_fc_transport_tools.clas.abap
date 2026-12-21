@@ -5,8 +5,6 @@ CLASS ycl_aai_fc_transport_tools DEFINITION
 
   PUBLIC SECTION.
 
-    INTERFACES if_oo_adt_classrun.
-
     CONSTANTS: mc_workbench           TYPE c LENGTH 1 VALUE 'K',
                mc_customizing         TYPE c LENGTH 1 VALUE 'W',
                mc_transport_of_copies TYPE c LENGTH 1 VALUE 'T'.
@@ -356,54 +354,6 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
     ELSE.
       r_response = l_transport_request.
     ENDIF.
-
-  ENDMETHOD.
-
-  METHOD if_oo_adt_classrun~main.
-
-    DATA l_response TYPE string.
-
-    DATA(l_create) = abap_false.
-    DATA(l_read) = abap_false.
-    DATA(l_search) = abap_false.
-    DATA(l_get_current_tr) = abap_true.
-
-    CASE abap_true.
-
-      WHEN l_create.
-
-        l_response = me->create(
-          EXPORTING
-            i_description = 'Test customizing request tool'
-            i_request_category = 'C'
-        ).
-
-      WHEN l_search.
-
-        l_response = me->search(
-*                       i_username            =
-                       i_modifiable          = abap_true
-                       i_released            = abap_false
-                       i_workbench           = abap_true
-                       i_customizing         = abap_false
-                       i_transport_of_copies = abap_false
-*                       i_description         =
-                     ).
-
-      WHEN l_read.
-
-        l_response = me->read( 'NPLK900110' ).
-
-      WHEN l_get_current_tr.
-
-        l_response = me->get_current_transport_request(
-                       i_object_type = 'DOMA'
-                       i_object_name = 'YDO_AAI_MODEL_PARAM'
-                     ).
-
-    ENDCASE.
-
-    out->write( l_response ).
 
   ENDMETHOD.
 
