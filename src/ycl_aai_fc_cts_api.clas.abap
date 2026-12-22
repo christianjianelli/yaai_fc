@@ -14,14 +14,18 @@ CLASS ycl_aai_fc_cts_api DEFINITION
     METHODS read
       IMPORTING
         i_transport_request TYPE trkorr
+        i_compress          TYPE abap_bool DEFAULT abap_true
       EXPORTING
         e_s_header          TYPE trwbo_request_header
         e_t_tasks           TYPE trwbo_request_headers
-        e_t_objects         TYPE trwbo_t_e071.
+        e_t_objects         TYPE trwbo_t_e071
+        e_t_keys            TYPE trwbo_t_e071k.
 
     METHODS add_object
       IMPORTING
                 i_transport_request TYPE trkorr
+      EXPORTING
+                e_error             TYPE string
       CHANGING
                 ch_t_e071           TYPE trwbo_t_e071
                 ch_t_e071k          TYPE trwbo_t_e071k OPTIONAL
@@ -46,6 +50,8 @@ CLASS ycl_aai_fc_cts_api DEFINITION
     METHODS sort_and_compress
       IMPORTING
                 i_transport_request TYPE trkorr
+      EXPORTING
+                e_error             TYPE string
       RETURNING VALUE(r_success)    TYPE abap_bool.
 
     METHODS change_request_description
@@ -71,6 +77,17 @@ CLASS ycl_aai_fc_cts_api DEFINITION
         i_object            TYPE e071-object
       EXPORTING
         e_transport_request TYPE trkorr.
+
+    METHODS copy_objects
+      IMPORTING
+        i_source         TYPE trkorr
+        i_target         TYPE trkorr
+      EXPORTING
+        e_objects_count  TYPE i
+        e_keys_count     TYPE i
+        e_compressed     TYPE abap_bool
+        e_error          TYPE string
+      RETURNING VALUE(r_success) TYPE abap_bool.
 
   PROTECTED SECTION.
   PRIVATE SECTION.
@@ -103,6 +120,8 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
     DATA ls_request TYPE trwbo_request.
 
+    CLEAR: e_s_header, e_t_tasks, e_t_objects, e_t_keys.
+
     TRY.
 
         DATA(lo_cts_api) = NEW cl_cts_rest_api_impl( ).
@@ -114,7 +133,7 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
             et_requests = e_t_tasks
         ).
 
-        IF e_t_objects IS REQUESTED.
+        IF e_t_objects IS REQUESTED OR e_t_keys IS REQUESTED.
 
           LOOP AT e_t_tasks ASSIGNING FIELD-SYMBOL(<ls_request>).
 
@@ -125,6 +144,7 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
                 iv_read_headers    = abap_true
                 iv_read_descr      = abap_true
                 iv_read_objs       = abap_true
+                iv_read_objs_keys  = xsdbool( e_t_keys IS REQUESTED )
               CHANGING
                 cs_request         = ls_request
             ).
@@ -134,14 +154,20 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
             ENDIF.
 
             APPEND LINES OF ls_request-objects TO e_t_objects.
+            APPEND LINES OF ls_request-keys TO e_t_keys.
 
             CLEAR ls_request.
 
           ENDLOOP.
 
-          SORT e_t_objects BY pgmid object obj_name.
+          IF i_compress = abap_true.
 
-          DELETE ADJACENT DUPLICATES FROM e_t_objects COMPARING pgmid object obj_name.
+            " Language entries (LANG) of the same object differ only in the language
+            SORT e_t_objects BY pgmid object obj_name lang.
+
+            DELETE ADJACENT DUPLICATES FROM e_t_objects COMPARING pgmid object obj_name lang.
+
+          ENDIF.
 
         ENDIF.
 
@@ -152,6 +178,8 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD add_object.
+
+    CLEAR e_error.
 
     r_success = abap_false.
 
@@ -167,7 +195,9 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
         r_success = abap_true.
 
-      CATCH cx_cts_rest_api_exception ##NO_HANDLER. " CTS REST API Exception
+      CATCH cx_cts_rest_api_exception INTO DATA(lo_ex). " CTS REST API Exception
+
+        e_error = lo_ex->get_text( ).
 
     ENDTRY.
 
@@ -225,6 +255,8 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
   METHOD sort_and_compress.
 
+    CLEAR e_error.
+
     r_success = abap_false.
 
     TRY.
@@ -238,7 +270,9 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
         r_success = abap_true.
 
-      CATCH cx_cts_rest_api_exception ##NO_HANDLER. " CTS REST API Exception
+      CATCH cx_cts_rest_api_exception INTO DATA(lo_ex). " CTS REST API Exception
+
+        e_error = lo_ex->get_text( ).
 
     ENDTRY.
 
@@ -430,6 +464,72 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       RETURN.
 
     ENDIF.
+
+  ENDMETHOD.
+
+  METHOD copy_objects.
+
+    CLEAR: e_objects_count, e_keys_count, e_compressed, e_error.
+
+    r_success = abap_false.
+
+    me->read(
+      EXPORTING
+        i_transport_request = i_source
+        i_compress          = abap_false
+      IMPORTING
+        e_t_objects         = DATA(lt_e071)
+        e_t_keys            = DATA(lt_e071k)
+    ).
+
+    " Comment entries (e.g. CORR RELE) are not transportable objects
+    DELETE lt_e071 WHERE pgmid = 'CORR'.
+
+    IF lt_e071 IS INITIAL.
+      e_error = |No objects found in { i_source }.|.
+      RETURN.
+    ENDIF.
+
+    LOOP AT lt_e071 ASSIGNING FIELD-SYMBOL(<ls_e071>).
+      <ls_e071>-trkorr = i_target.
+      CLEAR: <ls_e071>-as4pos, <ls_e071>-lockflag.
+    ENDLOOP.
+
+    " Remove exact duplicates only (e.g. the same entry in several tasks). Entries that differ in any
+    " other field, such as the language of LANG entries or the object function, are all kept.
+    SORT lt_e071.
+    DELETE ADJACENT DUPLICATES FROM lt_e071 COMPARING ALL FIELDS.
+
+    LOOP AT lt_e071k ASSIGNING FIELD-SYMBOL(<ls_e071k>).
+      <ls_e071k>-trkorr = i_target.
+      CLEAR <ls_e071k>-as4pos.
+    ENDLOOP.
+
+    SORT lt_e071k.
+    DELETE ADJACENT DUPLICATES FROM lt_e071k COMPARING ALL FIELDS.
+
+    e_objects_count = lines( lt_e071 ).
+    e_keys_count = lines( lt_e071k ).
+
+    IF me->add_object(
+         EXPORTING
+           i_transport_request = i_target
+         IMPORTING
+           e_error             = e_error
+         CHANGING
+           ch_t_e071           = lt_e071
+           ch_t_e071k          = lt_e071k ) = abap_false.
+      RETURN.
+    ENDIF.
+
+    r_success = abap_true.
+
+    e_compressed = me->sort_and_compress(
+      EXPORTING
+        i_transport_request = i_target
+      IMPORTING
+        e_error             = e_error
+    ).
 
   ENDMETHOD.
 

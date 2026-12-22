@@ -48,6 +48,12 @@ CLASS ycl_aai_fc_transport_tools DEFINITION
                 i_object_name     TYPE e071-obj_name
       RETURNING VALUE(r_response) TYPE string.
 
+    METHODS add_objects_to_copies
+      IMPORTING
+                i_transport_of_copies TYPE yde_aai_fc_transport_request
+                i_source              TYPE yde_aai_fc_transport_request
+      RETURNING VALUE(r_response)     TYPE string.
+
   PROTECTED SECTION.
 
   PRIVATE SECTION.
@@ -201,6 +207,10 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
 
       r_response = |{ r_response }{ cl_abap_char_utilities=>newline } - { <ls_object>-pgmid } { <ls_object>-object } { <ls_object>-obj_name }|.
 
+      IF <ls_object>-lang IS NOT INITIAL.
+        r_response = |{ r_response } (language { <ls_object>-lang })|.
+      ENDIF.
+
     ENDLOOP.
 
   ENDMETHOD.
@@ -353,6 +363,85 @@ CLASS ycl_aai_fc_transport_tools IMPLEMENTATION.
       r_response = |No modifiable transport request found for { l_object_type } { l_object_name }.|.
     ELSE.
       r_response = l_transport_request.
+    ENDIF.
+
+  ENDMETHOD.
+
+  METHOD add_objects_to_copies.
+
+    DATA: l_success       TYPE abap_bool,
+          l_objects_count TYPE i,
+          l_keys_count    TYPE i,
+          l_compressed    TYPE abap_bool,
+          l_error         TYPE string.
+
+    DATA(l_target) = CONV trkorr( condense( to_upper( i_transport_of_copies ) ) ).
+    DATA(l_source) = CONV trkorr( condense( to_upper( i_source ) ) ).
+
+    DATA(lo_cts_api) = NEW ycl_aai_fc_cts_api( ).
+
+    " Target: modifiable transport of copies owned by the current user
+    IF lo_cts_api->is_valid( l_target ) = abap_false.
+      r_response = |The transport request { l_target } is invalid. It must exist, be modifiable and belong to the current user.|.
+      RETURN.
+    ENDIF.
+
+    SELECT SINGLE trfunction
+      FROM e070
+      WHERE trkorr = @l_target
+      INTO @DATA(l_target_function).
+
+    IF l_target_function <> me->mc_transport_of_copies.
+      r_response = |The transport request { l_target } is not a transport of copies.|.
+      RETURN.
+    ENDIF.
+
+    " Source: any transport request (workbench, customizing, transport of copies) or task
+    SELECT SINGLE trfunction, strkorr
+      FROM e070
+      WHERE trkorr = @l_source
+      INTO @DATA(ls_source).
+
+    IF sy-subrc <> 0.
+      r_response = |The transport request or task { l_source } does not exist.|.
+      RETURN.
+    ENDIF.
+
+    IF ls_source-strkorr IS INITIAL
+       AND ls_source-trfunction <> me->mc_workbench
+       AND ls_source-trfunction <> me->mc_customizing
+       AND ls_source-trfunction <> me->mc_transport_of_copies.
+      r_response = |The transport request { l_source } is not a workbench, customizing or transport of copies request.|.
+      RETURN.
+    ENDIF.
+
+    IF l_source = l_target.
+      r_response = |The source and the target transport request must be different.|.
+      RETURN.
+    ENDIF.
+
+    l_success = lo_cts_api->copy_objects(
+      EXPORTING
+        i_source        = l_source
+        i_target        = l_target
+      IMPORTING
+        e_objects_count = l_objects_count
+        e_keys_count    = l_keys_count
+        e_compressed    = l_compressed
+        e_error         = l_error
+    ).
+
+    IF l_success = abap_false.
+      r_response = |Objects of { l_source } not added to { l_target }. Error: { l_error }|.
+      RETURN.
+    ENDIF.
+
+    r_response = |{ l_objects_count } object entries and { l_keys_count } table key entries of { l_source } added to the transport of copies { l_target }.|.
+
+    IF l_compressed = abap_true.
+      r_response = |{ r_response } The transport of copies was sorted and compressed.|.
+    ELSE.
+      r_response = |{ r_response } The transport of copies could not be sorted and compressed. Error: { l_error }|.
     ENDIF.
 
   ENDMETHOD.
