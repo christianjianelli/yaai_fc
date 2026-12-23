@@ -324,8 +324,6 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
 
       l_error = me->_get_system_message( ).
 
-      ROLLBACK WORK.                                   "#EC CI_ROLLBACK
-
       r_response = |Domain { l_domain_name } was not created. The package assignment failed. { l_error }|.
 
       IF me->exists( l_domain_name ) = abap_true.
@@ -343,8 +341,6 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
         e_active      = DATA(l_active)
         e_messages    = DATA(l_messages)
     ).
-
-    COMMIT WORK.
 
     lo_cts_api->insert_object(
       EXPORTING
@@ -682,8 +678,6 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
         e_messages    = DATA(l_messages)
     ).
 
-    COMMIT WORK.
-
     IF l_active = abap_true.
       r_response = |Domain { l_domain_name } updated successfully.|.
     ELSE.
@@ -812,8 +806,6 @@ CLASS ycl_aai_fc_domain_tools IMPLEMENTATION.
         e_active      = DATA(l_active)
         e_messages    = DATA(l_messages)
     ).
-
-    COMMIT WORK.
 
     IF l_active = abap_true.
       r_response = |Domain { l_domain_name } activated successfully.|.

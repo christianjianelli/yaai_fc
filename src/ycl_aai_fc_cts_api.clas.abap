@@ -397,8 +397,11 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
   METHOD get_current_transport_request.
 
-    DATA: lt_rng_pgmid  TYPE RANGE OF e071-pgmid,
-          lt_rng_object TYPE RANGE OF e071-object.
+    DATA: lt_rng_pgmid        TYPE RANGE OF e071-pgmid,
+          lt_rng_object       TYPE RANGE OF e071-object,
+          lt_rng_message_name TYPE RANGE OF e071-obj_name.
+
+    DATA l_message_object TYPE e071-object.
 
     CLEAR e_transport_request.
 
@@ -408,14 +411,15 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
 
     APPEND VALUE #( sign = 'I' option = 'EQ' low = i_object ) TO lt_rng_object.
 
-    " Changes to a part of the object only are recorded as LIMU, e.g. the source code of a program (REPS)
-    " or the definition of a dictionary object without its translations
+    " Changes to a part of the object only are recorded as LIMU, e.g. the source code (REPS) or the text
+    " elements (REPT) of a program or the definition of a dictionary object without its translations
     DATA(lt_parts) = SWITCH string_table( i_object
-                       WHEN 'PROG' THEN VALUE #( ( `REPS` ) )
+                       WHEN 'PROG' THEN VALUE #( ( `REPS` ) ( `REPT` ) )
                        WHEN 'TABL' THEN VALUE #( ( `TABD` ) ( `TABT` ) )
                        WHEN 'TTYP' THEN VALUE #( ( `TTYD` ) )
                        WHEN 'DOMA' THEN VALUE #( ( `DOMD` ) )
-                       WHEN 'DTEL' THEN VALUE #( ( `DTED` ) ) ).
+                       WHEN 'DTEL' THEN VALUE #( ( `DTED` ) )
+                       WHEN 'MSAG' THEN VALUE #( ( `MSAD` ) ) ).
 
     LOOP AT lt_parts INTO DATA(l_part).
       APPEND VALUE #( sign = 'I' option = 'EQ' low = l_part ) TO lt_rng_object.
@@ -425,6 +429,19 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       APPEND VALUE #( sign = 'I' option = 'EQ' low = 'LIMU' ) TO lt_rng_pgmid.
     ENDIF.
 
+    " Translations of the text elements of a program are recorded as LANG REPT
+    IF i_object = 'PROG' AND lt_rng_pgmid IS NOT INITIAL.
+      APPEND VALUE #( sign = 'I' option = 'EQ' low = 'LANG' ) TO lt_rng_pgmid.
+    ENDIF.
+
+    " Single messages are recorded with the name of the message class followed by the three digits of the
+    " message number. For all other object types the object is initial, so that nothing is found
+    IF i_object = 'MSAG'.
+      l_message_object = 'MESS'.
+    ENDIF.
+
+    APPEND VALUE #( sign = 'I' option = 'CP' low = |{ i_object_name }+++| ) TO lt_rng_message_name.
+
     " Get current transport request from task assignment
     SELECT a~trkorr, a~pgmid, a~object, a~obj_name, b~trfunction, b~strkorr, c~trkorr AS transport_request
       FROM e071 AS a
@@ -432,11 +449,17 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       ON a~trkorr = b~trkorr
       INNER JOIN e070 AS c
       ON b~strkorr = c~trkorr
-      WHERE a~pgmid IN @lt_rng_pgmid
-        AND a~object IN @lt_rng_object
-        AND a~obj_name = @i_object_name
+      WHERE ( ( a~pgmid IN @lt_rng_pgmid
+            AND a~object IN @lt_rng_object
+            AND a~obj_name = @i_object_name )
+           OR ( a~pgmid = 'LIMU'
+            AND a~object = @l_message_object
+            AND a~obj_name IN @lt_rng_message_name ) )
         AND c~trstatus = 'D'
       INTO TABLE @DATA(lt_transport_request).
+
+    " Translations (LANG) do not lock the object, so that other entries have priority
+    SORT lt_transport_request STABLE BY pgmid DESCENDING.
 
     IF lt_transport_request IS NOT INITIAL.
 
@@ -451,11 +474,17 @@ CLASS ycl_aai_fc_cts_api IMPLEMENTATION.
       FROM e071 AS a
       INNER JOIN e070 AS b
       ON a~trkorr = b~trkorr
-      WHERE a~pgmid IN @lt_rng_pgmid
-        AND a~object IN @lt_rng_object
-        AND a~obj_name = @i_object_name
+      WHERE ( ( a~pgmid IN @lt_rng_pgmid
+            AND a~object IN @lt_rng_object
+            AND a~obj_name = @i_object_name )
+           OR ( a~pgmid = 'LIMU'
+            AND a~object = @l_message_object
+            AND a~obj_name IN @lt_rng_message_name ) )
         AND b~trstatus = 'D'
       INTO TABLE @lt_transport_request.
+
+    " Translations (LANG) do not lock the object, so that other entries have priority
+    SORT lt_transport_request STABLE BY pgmid DESCENDING.
 
     IF lt_transport_request IS NOT INITIAL.
 
