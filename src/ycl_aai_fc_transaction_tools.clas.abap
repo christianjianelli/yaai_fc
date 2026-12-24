@@ -65,8 +65,7 @@ CLASS ycl_aai_fc_transaction_tools DEFINITION
 
     CONSTANTS: mc_newline         TYPE c LENGTH 1 VALUE cl_abap_char_utilities=>newline,
                mc_max_length_text TYPE i VALUE 36,
-               mc_executable      TYPE trdir-subc VALUE '1',
-               mc_oo_framework    TYPE string VALUE `OS_APPLICATION`.
+               mc_executable      TYPE trdir-subc VALUE '1'.
 
     "Bits of the field TSTC-CINFO (see include LSEUKTOP)
     CONSTANTS: mc_hex_menu      TYPE x LENGTH 1 VALUE '01',
@@ -80,7 +79,6 @@ CLASS ycl_aai_fc_transaction_tools DEFINITION
              program  TYPE tstc-pgmna,
              screen   TYPE tstc-dypno,
              cinfo    TYPE tstc-cinfo,
-             param    TYPE tstcp-param,
              in_tadir TYPE abap_bool,
              package  TYPE tadir-devclass,
              language TYPE tadir-masterlang,
@@ -126,7 +124,7 @@ CLASS ycl_aai_fc_transaction_tools DEFINITION
                 i_transaction_code TYPE tcode
       RETURNING VALUE(r_result)    TYPE abap_bool.
 
-    "Describes the type of the transaction and what it starts, one line for each value
+    "Describes the type of the transaction and, for reports and dialogs, the program it starts
     METHODS _describe
       IMPORTING
                 i_s_transaction      TYPE ty_transaction_s
@@ -303,17 +301,6 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
     SORT lt_texts BY name sprsl.
 
-    SELECT a~obj_name AS name, b~param
-      FROM tadir AS a INNER JOIN tstcp AS b
-      ON b~tcode = a~obj_name
-      WHERE a~pgmid = @mc_pgmid
-        AND a~object = @mc_object
-        AND a~devclass = @l_package
-        AND a~delflag = @space
-      INTO TABLE @DATA(lt_parameters).                  "#EC CI_GENBUFF #EC CI_BUFFJOIN
-
-    SORT lt_parameters BY name.
-
     l_transaction_code = |*{ condense( i_transaction_code ) }*|.
 
     l_short_description = |*{ condense( i_short_description ) }*|.
@@ -340,8 +327,7 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
       DATA(ls_transaction) = VALUE ty_transaction_s( code    = <ls_transaction>-name
                                                      program = <ls_transaction>-pgmna
                                                      screen  = <ls_transaction>-dypno
-                                                     cinfo   = <ls_transaction>-cinfo
-                                                     param   = VALUE #( lt_parameters[ name = <ls_transaction>-name ]-param OPTIONAL ) ).
+                                                     cinfo   = <ls_transaction>-cinfo ).
 
       r_response = |{ r_response }Transaction: { <ls_transaction>-name }|
                 && |{ mc_newline }Description: { l_description }|
@@ -759,11 +745,6 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
     e_s_transaction-screen = ls_tstc-dypno.
     e_s_transaction-cinfo = ls_tstc-cinfo.
 
-    SELECT SINGLE param
-      FROM tstcp
-      WHERE tcode = @l_transaction
-      INTO @e_s_transaction-param.
-
     SELECT SINGLE devclass, masterlang, srcsystem, genflag
       FROM tadir
       WHERE pgmid = @mc_pgmid
@@ -848,99 +829,31 @@ CLASS ycl_aai_fc_transaction_tools IMPLEMENTATION.
 
   METHOD _describe.
 
-    DATA: l_type       TYPE string,
-          l_called     TYPE string,
-          l_parameters TYPE string,
-          l_program    TYPE string,
-          l_class      TYPE string,
-          l_method     TYPE string.
-
-    CLEAR r_description.
-
-    DATA(l_param) = condense( CONV string( i_s_transaction-param ) ).
-
-    l_program = i_s_transaction-program.
-
     "Report transaction, optionally with a variant of the report
     IF i_s_transaction-cinfo O mc_hex_report OR i_s_transaction-cinfo O mc_hex_variant.
 
       r_description = |{ mc_newline }Type: R (Program and Selection Screen - Report Transaction)|
-                   && |{ mc_newline }Program: { l_program }|.
+                   && |{ mc_newline }Program: { i_s_transaction-program }|.
 
-      IF l_param IS NOT INITIAL.
-        r_description = |{ r_description }{ mc_newline }Variant: { l_param }|.
-      ENDIF.
+    ELSEIF i_s_transaction-cinfo O mc_hex_menu.
 
-      RETURN.
-
-    ENDIF.
-
-    IF i_s_transaction-cinfo O mc_hex_menu.
       r_description = |{ mc_newline }Type: M (Area Menu)|.
-      RETURN.
-    ENDIF.
 
-    "Parameters: /*TCODE FIELD=VALUE; (skip the initial screen) or /NTCODE FIELD=VALUE; (show it)
-    FIND REGEX `^/[*N](\S+)\s*(.*)$` IN l_param
-      SUBMATCHES l_called l_parameters.
+    ELSEIF i_s_transaction-cinfo O mc_hex_object.
 
-    IF sy-subrc = 0 AND l_called <> mc_oo_framework.
+      r_description = |{ mc_newline }Type: Not supported|.
 
-      r_description = |{ mc_newline }Type: P (Parameter Transaction)|
-                   && |{ mc_newline }Called transaction: { l_called }|
-                   && |{ mc_newline }Skip initial screen: { COND string( WHEN l_param+1(1) = '*' THEN `Yes` ELSE `No` ) }|
-                   && |{ mc_newline }Parameters: { condense( l_parameters ) }|.
+    ELSEIF i_s_transaction-cinfo O mc_hex_parameter.
 
-      RETURN.
+      "Transaction variants have the same bit
+      r_description = |{ mc_newline }Type: P (Parameter or Variant Transaction)|.
 
-    ENDIF.
+    ELSE.
 
-    "Transaction variant: @TCODE VARIANT or, if it is client-independent, @@TCODE VARIANT
-    FIND REGEX `^@@?([^@\s]\S*)\s*(.*)$` IN l_param
-      SUBMATCHES l_called l_parameters.
+      r_description = |{ mc_newline }Type: D (Program and Dynpro - Dialog Transaction)|
+                   && |{ mc_newline }Program: { i_s_transaction-program }|
+                   && |{ mc_newline }Screen: { i_s_transaction-screen }|.
 
-    IF sy-subrc = 0.
-
-      r_description = |{ mc_newline }Type: V (Variant Transaction)|
-                   && |{ mc_newline }Called transaction: { l_called }|
-                   && |{ mc_newline }Transaction variant: { condense( l_parameters ) }|.
-
-      RETURN.
-
-    ENDIF.
-
-    "Class method: \PROGRAM=...\CLASS=...\METHOD=... or, with the transaction service, CLASS=...;METHOD=...;
-    IF i_s_transaction-cinfo O mc_hex_object OR l_called = mc_oo_framework.
-
-      FIND REGEX `CLASS=([^\\;]*)` IN l_param SUBMATCHES l_class.
-      FIND REGEX `METHOD=([^\\;]*)` IN l_param SUBMATCHES l_method.
-      FIND REGEX `PROGRAM=([^\\;]*)` IN l_param SUBMATCHES l_program.
-
-      r_description = |{ mc_newline }Type: O (Class Method - Object-Oriented Transaction)|.
-
-      "Only for local classes
-      IF l_program IS NOT INITIAL.
-        r_description = |{ r_description }{ mc_newline }Program: { l_program }|.
-      ENDIF.
-
-      r_description = |{ r_description }{ mc_newline }Class: { l_class }|
-                   && |{ mc_newline }Method: { l_method }|.
-
-      RETURN.
-
-    ENDIF.
-
-    "Parameter transactions can also start a screen instead of a transaction
-    l_type = COND #( WHEN i_s_transaction-cinfo O mc_hex_parameter
-                     THEN `P (Parameter Transaction)`
-                     ELSE `D (Program and Dynpro - Dialog Transaction)` ).
-
-    r_description = |{ mc_newline }Type: { l_type }|
-                 && |{ mc_newline }Program: { l_program }|
-                 && |{ mc_newline }Screen: { i_s_transaction-screen }|.
-
-    IF l_param IS NOT INITIAL.
-      r_description = |{ r_description }{ mc_newline }Parameters: { l_param }|.
     ENDIF.
 
   ENDMETHOD.
