@@ -37,20 +37,20 @@ CLASS ycl_aai_fc_runtime_error_tools DEFINITION
     "Lists the runtime errors of the current client, newest first, one line for each error
     METHODS search
       IMPORTING
-                i_date_from       TYPE d OPTIONAL
-                i_time_from       TYPE t OPTIONAL
-                i_date_to         TYPE d OPTIONAL
-                i_time_to         TYPE t DEFAULT '235959'
-                i_user            TYPE string OPTIONAL
-                i_program         TYPE string OPTIONAL
-                i_error_id        TYPE string OPTIONAL
-                i_max_rows        TYPE i DEFAULT mc_default_max_rows
+                i_date_from       TYPE yde_aai_fc_date OPTIONAL
+                i_time_from       TYPE yde_aai_fc_time OPTIONAL
+                i_date_to         TYPE yde_aai_fc_date OPTIONAL
+                i_time_to         TYPE yde_aai_fc_time OPTIONAL
+                i_user            TYPE yde_aai_fc_dump_user OPTIONAL
+                i_program         TYPE yde_aai_fc_dump_program OPTIONAL
+                i_error_id        TYPE yde_aai_fc_dump_error OPTIONAL
+                i_max_rows        TYPE yde_aai_fc_max_rows DEFAULT mc_default_max_rows
       RETURNING VALUE(r_response) TYPE string.
 
     "Returns the details of one runtime error. The ID comes from the method search
     METHODS read
       IMPORTING
-                i_id              TYPE string
+                i_id              TYPE yde_aai_fc_dump_id
       RETURNING VALUE(r_response) TYPE string.
 
   PROTECTED SECTION.
@@ -237,10 +237,13 @@ CLASS ycl_aai_fc_runtime_error_tools IMPLEMENTATION.
     DATA(l_date_from) = COND d( WHEN i_date_from IS NOT INITIAL THEN i_date_from
                                 ELSE l_date_to ).
 
-    DATA(l_from_text) = |{ l_date_from DATE = ISO } { i_time_from TIME = ISO }|.
-    DATA(l_to_text) = |{ l_date_to DATE = ISO } { i_time_to TIME = ISO }|.
+    "In function calls of agents, omitted parameters are passed with initial values
+    DATA(l_time_to) = COND t( WHEN i_time_to IS INITIAL THEN '235959' ELSE i_time_to ).
 
-    IF l_date_from > l_date_to OR ( l_date_from = l_date_to AND i_time_from > i_time_to ).
+    DATA(l_from_text) = |{ l_date_from DATE = ISO } { i_time_from TIME = ISO }|.
+    DATA(l_to_text) = |{ l_date_to DATE = ISO } { l_time_to TIME = ISO }|.
+
+    IF l_date_from > l_date_to OR ( l_date_from = l_date_to AND i_time_from > l_time_to ).
 
       r_response = |The start of the period ({ l_from_text }) is after its end ({ l_to_text }).|.
 
@@ -265,7 +268,7 @@ CLASS ycl_aai_fc_runtime_error_tools IMPLEMENTATION.
         CONTINUE.
       ENDIF.
 
-      IF ls_snap-datum = l_date_to AND ls_snap-uzeit > i_time_to.
+      IF ls_snap-datum = l_date_to AND ls_snap-uzeit > l_time_to.
         CONTINUE.
       ENDIF.
 

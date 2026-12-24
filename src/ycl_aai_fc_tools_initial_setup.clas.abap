@@ -251,6 +251,14 @@ CLASS ycl_aai_fc_tools_initial_setup IMPLEMENTATION.
                                               method_name = 'GET_RUNTIME_ERRORS'
                                               description = 'Retrieves ABAP runtime errors from transaction ST22.' )
 
+                                            ( class_name = 'YCL_AAI_FC_RUNTIME_ERROR_TOOLS'
+                                              method_name = 'SEARCH'
+                                              description = 'Lists the runtime errors (short dumps) of a period, newest first, with their IDs. Without dates, lists those of today. Optional filters: user, program and error.' )
+
+                                            ( class_name = 'YCL_AAI_FC_RUNTIME_ERROR_TOOLS'
+                                              method_name = 'READ'
+                                              description = 'Returns the details of a runtime error: error analysis, correction hints, source code extract and call stack. The ID comes from the search.' )
+
                                             ( class_name = 'YCL_AAI_FC_CI_TOOLS'
                                               method_name = 'RUN_INSPECTION'
                                               description = 'Executes a Code Inspector inspection for all objects included in the specified transport request and returns the inspection results.' )
@@ -314,6 +322,10 @@ CLASS ycl_aai_fc_tools_initial_setup IMPLEMENTATION.
                                             ( class_name = 'YCL_AAI_FC_CDS_TOOLS'
                                               method_name = 'CHECK'
                                               description = 'Performs a validation check on an existing CDS view and returns any errors.' )
+
+                                            ( class_name = 'YCL_AAI_FC_CDS_TOOLS'
+                                              method_name = 'ACTIVATE'
+                                              description = 'Activates an existing CDS view.' )
 
                                             ( class_name = 'YCL_AAI_FC_OO_CLASS_TOOLS'
                                               method_name = 'CREATE'
@@ -398,6 +410,10 @@ CLASS ycl_aai_fc_tools_initial_setup IMPLEMENTATION.
                                             ( class_name = 'YCL_AAI_FC_TRANSPORT_TOOLS'
                                               method_name = 'RELEASE'
                                               description = 'Releases an existing transport request. This cannot be undone.' )
+
+                                            ( class_name = 'YCL_AAI_FC_TRANSPORT_TOOLS'
+                                              method_name = 'ADD_OBJECTS_TO_COPIES'
+                                              description = 'Adds the objects of a transport request or task to an existing, modifiable transport of copies.' )
 
                                             ( class_name = 'YCL_AAI_FC_PROGRAM_TOOLS'
                                               method_name = 'CREATE'
