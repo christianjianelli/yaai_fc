@@ -77,7 +77,7 @@ The tables show the tools for agents built with yaai. The setup class registers 
 | Structure | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_STRUCTURE_TOOLS` |
 | Database table, including technical settings | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TOOLS` |
 | Table type | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ | `YCL_AAI_FC_TABLE_TYPE_TOOLS` |
-| CDS view | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | `YCL_AAI_FC_CDS_TOOLS` |
+| CDS view | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | `YCL_AAI_FC_CDS_TOOLS` |
 
 ### Messages, texts and transactions
 
@@ -86,13 +86,16 @@ The tables show the tools for agents built with yaai. The setup class registers 
 | Message class | ✓ | ✓ | ✓ | ✓ | | | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
 | Message | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_MESSAGE_CLASS_TOOLS` |
 | Text pool of a program | ✓ | | ✓ | ✓ | ✓ | ✓ | `YCL_AAI_FC_TEXT_POOL_TOOLS` |
-| Transaction (report and dialog) | ✓ | ✓ | ✓ | | ✓ | ✓ | `YCL_AAI_FC_TRANSACTION_TOOLS` |
+| Transaction (report or dialog) | ✓ | ✓ | ✓ | | ✓ | ✓ | `YCL_AAI_FC_TRANSACTION_TOOLS` |
+| Transaction (parameter or variant) | ✓ | ✓ | | | ✓ | ✓ | `YCL_AAI_FC_TRANSACTION_TOOLS` |
+
+Only transactions in the customer namespaces `Z*` and `Y*` can be created, translated or deleted. The program must exist and, for report transactions, be executable. The existence of the screen of a dialog transaction is not checked. For parameter and variant transactions, only the description and the type are shown, not the called transaction and its parameters. Object-oriented transactions are not supported.
 
 ### Activation, versions and transports
 
 | Area | What the agent can do | Class |
 |---|---|---|
-| Transport requests | Create, read, search, change the description, release, and find the current request of an object | `YCL_AAI_FC_TRANSPORT_TOOLS` |
+| Transport requests | Create, read, search, change the description, release, add the objects of a request or task to a transport of copies, and find the current request of an object | `YCL_AAI_FC_TRANSPORT_TOOLS` |
 | Mass activation | Activate a list of objects or all objects in a transport request, and list the supported object types | `YCL_AAI_FC_ABAP_ACTIVATE` |
 | Version history | List the versions of an object and read any of them | `YCL_AAI_FC_VERSION_TOOLS` |
 
@@ -102,7 +105,7 @@ The tables show the tools for agents built with yaai. The setup class registers 
 |---|---|---|
 | ABAP Test Cockpit (ATC) | Check all objects in a transport request and get the results | `YCL_AAI_FC_ATC_TOOLS` |
 | Code Inspector | Check all objects in a transport request, directly or as a background job, and get the status and results | `YCL_AAI_FC_CI_TOOLS` |
-| Runtime errors (ST22) | Get the runtime errors of a given date and time range | `YCL_AAI_FC_RUNTIME_ERROR_TOOLS` |
+| Runtime errors (ST22) | Search for the runtime errors of a period, optionally filtered by user, program and error, and read the details of any of them | `YCL_AAI_FC_RUNTIME_ERROR_TOOLS` |
 | SQL | SELECT, INSERT, UPDATE and DELETE on [whitelisted tables](#sql-whitelists) | `YCL_AAI_FC_SQL_TOOLS` |
 | Email | Send an email, optionally with attachments | `YCL_AAI_FC_EMAIL_TOOLS` |
 
